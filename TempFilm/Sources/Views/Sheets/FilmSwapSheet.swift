@@ -76,25 +76,60 @@ struct FilmSwapSheet: View {
     }
 
     private var weatherSummary: some View {
-        HStack(spacing: Spacing.m) {
-            Image(systemName: weather.snapshot?.symbol ?? moodTag.symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color.amber)
-                .frame(width: 40, height: 40)
-                .background(Color.amber.opacity(0.18), in: .circle)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(summaryTitle)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.paper)
-                Text(summaryCaption)
-                    .font(.footnote)
-                    .foregroundStyle(Color.textSecondary)
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            HStack(spacing: Spacing.m) {
+                Image(systemName: weather.snapshot?.symbol ?? moodTag.symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.amber)
+                    .frame(width: 40, height: 40)
+                    .background(Color.amber.opacity(0.18), in: .circle)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(summaryTitle)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.paper)
+                    if let snapshot = weather.snapshot {
+                        Text(updatedCaption(snapshot))
+                            .font(.footnote)
+                            .foregroundStyle(Color.textSecondary)
+                    }
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .accessibilityElement(children: .combine)
+            // 날씨를 모르면 제안하지 않는다.
+            if let mood = weather.snapshot?.mood {
+                Color.hairline.frame(height: 1)
+                suggestionRow(mood)
+            }
         }
         .padding(14)
         .background(Color.surfaceCell, in: .rect(cornerRadius: Radius.cell))
-        .accessibilityElement(children: .combine)
+    }
+
+    private func suggestionRow(_ mood: WeatherMood) -> some View {
+        let suggested = mood.suggestedPreset
+        let isEquipped = suggested == preset
+        return Button {
+            withAnimation(.snappy) { preset = suggested }
+        } label: {
+            HStack(spacing: Spacing.m) {
+                Circle()
+                    .fill(LinearGradient(colors: suggested.swatch, startPoint: .topLeading,
+                                         endPoint: .bottomTrailing))
+                    .frame(width: 20, height: 20)
+                Text("\(mood.suggestionLead) \(suggested.name)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.paper)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                EquipCapsule(isEquipped: isEquipped)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            "\(mood.suggestionLead) \(suggested.name) \(isEquipped ? "장착됨" : "장착")"
+        )
     }
 
     private var summaryTitle: String {
@@ -112,14 +147,11 @@ struct FilmSwapSheet: View {
         }
     }
 
-    private var summaryCaption: String {
-        let mood = weather.snapshot?.mood ?? moodTag.mood
-        let suggestion = "\(mood.suggestionLead) \(mood.suggestedPreset.name)"
-        guard let snapshot = weather.snapshot else { return suggestion }
+    private func updatedCaption(_ snapshot: WeatherSnapshot) -> String {
         let time = snapshot.updatedAt.formatted(
             .dateTime.hour().minute().locale(CutInfo.korean)
         )
-        return "\(time) 갱신 · \(suggestion)"
+        return "\(time) 갱신"
     }
 
     // MARK: - Function

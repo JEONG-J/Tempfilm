@@ -20,30 +20,26 @@ struct CutInfo: Equatable, Sendable {
 
     // MARK: - Stamp
 
-    /// 각인 조각. 날씨가 있으면 날짜·동네·기온·날씨, 없으면 날짜·무드 태그.
-    var stampParts: [String] {
-        var parts = [createdAt.formatted(Self.stampDate)]
-        if let temperatureC, let condition {
-            if let neighborhood { parts.append(neighborhood) }
-            parts += [Self.temperatureText(temperatureC), condition.label]
-        } else if let moodTag {
-            parts.append(moodTag.label)
-        }
-        return parts
+    /// 각인에 기온이 있는지. 기온과 날씨 상태가 둘 다 있어야 날씨 각인이다.
+    var hasTemperature: Bool { temperatureC != nil && condition != nil }
+
+    /// 크게 새기는 값: 기온, 날씨가 없으면 무드 태그.
+    var stampHero: String? {
+        if hasTemperature, let temperatureC { return Self.temperatureText(temperatureC) }
+        return moodTag?.label
     }
 
-    /// "2026.12.07 · 창천동 · 12°C · 맑음"
-    var stampLine: String { stampParts.joined(separator: " · ") }
+    /// 작게 새기는 줄. "·" 만 넘어가는 줄바꿈이 없도록 처음부터 나눠 둔다.
+    var stampDetailLines: [String] {
+        let date = createdAt.formatted(Self.stampDate)
+        guard hasTemperature, let condition else { return [date] }
+        guard let neighborhood else { return [condition.label, date] }
+        return [neighborhood, "\(condition.label) · \(date)"]
+    }
 
-    /// 폭이 모자랄 때의 두 줄: 날짜·동네 / 기온·날씨. "·" 나 한 글자만 넘어가는 줄바꿈을 막는다.
-    var stampLines: [String] {
-        let parts = stampParts
-        guard parts.count > 2 else { return [stampLine] }
-        let split = parts.count == 4 ? 2 : 1
-        return [
-            parts[..<split].joined(separator: " · "),
-            parts[split...].joined(separator: " · "),
-        ]
+    /// "12°C · 창천동 · 맑음 · 2026.12.07"
+    var stampLine: String {
+        ([stampHero].compactMap(\.self) + stampDetailLines).joined(separator: " · ")
     }
 
     /// 날씨 무드. 날씨가 없으면 무드 태그를 따른다.

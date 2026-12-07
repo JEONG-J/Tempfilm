@@ -31,6 +31,8 @@ struct CameraScreen: View {
     @State private var shutterCount = 0
     @State private var isCompact = false
     @State private var viewfinderWidth: CGFloat = 0
+    /// 제안 칩을 닫은 무드. 앱을 다시 실행하기 전까지 숨긴다.
+    @State private var dismissedMoods: Set<WeatherMood> = []
     /// 디스크 저장에 실패한 컷. 버리지 않고 다시 시도할 수 있게 들고 있는다.
     @State private var unsavedCut: (image: CGImage, info: CutInfo)?
     @State private var errorMessage: String?
@@ -135,8 +137,8 @@ struct CameraScreen: View {
     }
 
     private var viewfinderControls: some View {
-        GlassEffectContainer {
-            VStack {
+        GlassEffectContainer(spacing: 0) {
+            VStack(spacing: Spacing.s) {
                 HStack {
                     Button {
                         camera.isFlashOn.toggle()
@@ -168,6 +170,13 @@ struct CameraScreen: View {
                     .accessibilityLabel("비율 \(ratio.label)")
                 }
                 Spacer()
+                // 날씨를 모르면 제안하지 않는다. 카메라를 못 쓰면 칩이 "설정 열기" 를 가린다.
+                if camera.status != .unauthorized, camera.status != .failed,
+                   let mood = weather.snapshot?.mood,
+                   let suggested = mood.chipPreset(current: preset, dismissed: dismissedMoods) {
+                    suggestionChip(mood: mood, suggested: suggested)
+                        .transition(.opacity)
+                }
                 FilmDial(selection: $preset, isCompact: viewfinderWidth < 300)
                     .frame(height: 48)
             }
@@ -175,26 +184,83 @@ struct CameraScreen: View {
         }
     }
 
+    private func suggestionChip(mood: WeatherMood, suggested: FilmPreset) -> some View {
+        let lead = Text(mood.suggestionLead).foregroundStyle(Color.textSecondary)
+        let name = Text(suggested.name)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.paper)
+        return HStack(spacing: Spacing.s) {
+            Circle()
+                .fill(LinearGradient(colors: suggested.swatch, startPoint: .topLeading,
+                                     endPoint: .bottomTrailing))
+                .frame(width: 24, height: 24)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Spacing.xs) {
+                    lead.font(.footnote)
+                    name
+                }
+                .fixedSize()
+                VStack(alignment: .leading, spacing: 0) {
+                    lead.font(.caption2)
+                    name
+                }
+                .fixedSize()
+            }
+            .accessibilityElement(children: .combine)
+            Button {
+                withAnimation(.snappy) { preset = suggested }
+            } label: {
+                EquipCapsule()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(suggested.name) 장착")
+            Button {
+                withAnimation(.snappy) { _ = dismissedMoods.insert(mood) }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.textSecondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(.rect.inset(by: -8))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("필름 제안 닫기")
+        }
+        .padding(EdgeInsets(top: 5, leading: 6, bottom: 5, trailing: 5))
+        .glassEffect(.regular, in: .capsule)
+    }
+
     // MARK: - Stamp, capture row
 
     private var stampPreview: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        let info = currentInfo
+        let hero = Text(info.stampHero ?? "")
+            .font(info.hasTemperature
+                  ? .stamp(15, weight: .semibold) : .system(size: 14, weight: .semibold))
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Circle()
                 .fill(Color.amber)
-                .frame(width: 6, height: 6)
+                .frame(width: 5, height: 5)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             ViewThatFits(in: .horizontal) {
-                Text(currentInfo.stampLine)
-                    .fixedSize()
-                Text(currentInfo.stampLines.joined(separator: "\n"))
-                    .multilineTextAlignment(.center)
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                    hero
+                    Text(info.stampDetailLines.joined(separator: " · "))
+                        .font(.stamp(12))
+                }
+                .fixedSize()
+                VStack(spacing: 2) {
+                    hero
+                    Text(info.stampDetailLines.joined(separator: "\n"))
+                        .font(.stamp(12))
+                        .multilineTextAlignment(.center)
+                }
             }
-            .font(.stamp(12))
             .foregroundStyle(Color.amber)
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("각인 미리보기 \(currentInfo.stampLine)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("각인 미리보기 \(info.stampLine)")
     }
 
     private var captureRow: some View {

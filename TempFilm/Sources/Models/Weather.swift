@@ -169,7 +169,12 @@ enum WeatherMood: CaseIterable, Sendable {
         }
     }
 
-    /// 필름 교체 시트의 추천 문구에 쓰는 프리셋
+    /// 카메라 제안 칩에 띄울 필름. 이미 장착했거나 닫은 무드면 없다.
+    func chipPreset(current: FilmPreset, dismissed: Set<WeatherMood>) -> FilmPreset? {
+        suggestedPreset == current || dismissed.contains(self) ? nil : suggestedPreset
+    }
+
+    /// 이 무드에 권하는 필름
     var suggestedPreset: FilmPreset {
         switch self {
         case .clear, .sunset: .warmDaylight

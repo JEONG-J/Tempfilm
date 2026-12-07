@@ -84,40 +84,64 @@ struct ResultPreview: View {
 
     private var buttons: some View {
         VStack(spacing: Spacing.m) {
-            Button {
-                Task { await save() }
-            } label: {
-                Label(isSaved ? "사진 앱에 저장됨" : "사진 앱에 저장",
-                      systemImage: isSaved ? "checkmark" : "arrow.down.to.line")
+            ShareLink(
+                item: ExportedCut(fileURL: shot.fileURL, info: shot.info, layout: .story),
+                preview: SharePreview("온도필름 컷")
+            ) {
+                Label("스토리용 9:16으로 공유", systemImage: "square.and.arrow.up")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 52)
+                    .contentShape(.capsule)
             }
-            .buttonStyle(.glassProminent)
-            .tint(.amber)
+            .buttonStyle(.plain)
             .foregroundStyle(Color.ink)
-            .disabled(isSaved || isSaving)
+            .glassEffect(.regular.tint(.amber).interactive(), in: .capsule)
 
-            GlassEffectContainer {
-                HStack(spacing: Spacing.m) {
+            GlassEffectContainer(spacing: 0) {
+                HStack(spacing: Spacing.s) {
+                    Button {
+                        Task { await save() }
+                    } label: {
+                        tileLabel(isSaved ? "저장됨" : "사진 앱에 저장",
+                                  symbol: isSaved ? "checkmark" : "arrow.down.to.line")
+                    }
+                    .disabled(isSaved || isSaving)
+                    .accessibilityLabel(isSaved ? "사진 앱에 저장됨" : "사진 앱에 저장")
+                    .glassEffect(.regular.interactive(), in: .capsule)
+
                     ShareLink(
                         item: ExportedCut(
                             fileURL: shot.fileURL, info: shot.info, layout: .original
                         ),
                         preview: SharePreview("온도필름 컷")
                     ) {
-                        Label("공유", systemImage: "square.and.arrow.up")
-                            .frame(maxWidth: .infinity, minHeight: 52)
+                        tileLabel("원본 공유", symbol: "photo")
                     }
+                    .glassEffect(.regular.interactive(), in: .capsule)
+
                     Button(action: onClose) {
-                        Label("계속 찍기", systemImage: "camera")
-                            .frame(maxWidth: .infinity, minHeight: 52)
+                        tileLabel("계속 찍기", symbol: "camera")
                     }
+                    .glassEffect(.regular.interactive(), in: .capsule)
                 }
-                .font(.headline)
                 .foregroundStyle(Color.paper)
-                .buttonStyle(.glass)
+                .buttonStyle(.plain)
             }
         }
+    }
+
+    private func tileLabel(_ title: String, symbol: String) -> some View {
+        VStack(spacing: Spacing.xs) {
+            Image(systemName: symbol)
+                .font(.system(size: 18))
+                .frame(height: 20)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .contentShape(.capsule)
     }
 
     private var tiltDrag: some Gesture {

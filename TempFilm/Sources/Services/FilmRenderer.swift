@@ -148,32 +148,33 @@ enum FilmRenderer {
         let width = CGFloat(photo.width)
         let height = CGFloat(photo.height)
         let unit = width / 100
-        let font = UIFont.monospacedSystemFont(ofSize: unit * 3.6, weight: .medium)
 
         switch style {
         case .polaroid:
             let margin = unit * 6
             let textWidth = width
-            let stamp = stampText(
-                info, font: font, color: UIColor(Color.paperInk), width: textWidth
+            let ink = UIColor(Color.paperInk)
+            let stamp = StampBlock(
+                info, unit: unit, heroScale: 12, color: ink,
+                detailColor: ink.withAlphaComponent(0.75), width: textWidth
             )
             var memoText: NSAttributedString?
             if !info.memo.isEmpty {
                 memoText = NSAttributedString(string: info.memo, attributes: [
                     .font: UIFont.systemFont(ofSize: unit * 4.2, weight: .medium),
-                    .foregroundColor: UIColor(Color.paperInk).withAlphaComponent(0.8),
+                    .foregroundColor: ink.withAlphaComponent(0.8),
+                    .paragraphStyle: paragraphStyle(),
                 ])
             }
-            let stampHeight = textHeight(stamp, width: textWidth)
             let memoHeight = memoText.map { textHeight($0, width: textWidth) + unit * 2 } ?? 0
-            let band = max(unit * 24, stampHeight + memoHeight + unit * 10)
+            let band = max(unit * 24, stamp.size.height + memoHeight + unit * 10)
             let size = CGSize(width: width + margin * 2, height: height + margin + band)
             return render(size) { context in
                 UIColor(Color.paper).setFill()
                 context.fill(CGRect(origin: .zero, size: size))
                 let photoRect = CGRect(x: margin, y: margin, width: width, height: height)
                 draw(photo, in: photoRect, context)
-                var y = margin + height + (band - stampHeight - memoHeight) / 2
+                var y = margin + height + (band - stamp.size.height - memoHeight) / 2
                 if let memoText {
                     memoText.draw(
                         with: CGRect(x: margin, y: y, width: textWidth, height: memoHeight),
@@ -181,15 +182,17 @@ enum FilmRenderer {
                     )
                     y += memoHeight
                 }
-                stamp.draw(with: CGRect(x: margin, y: y, width: textWidth, height: stampHeight),
-                           options: .usesLineFragmentOrigin, context: nil)
+                stamp.draw(at: CGPoint(x: margin, y: y))
             }
         case .film35:
             let side = unit * 4.5
             let perforationBand = unit * 9
-            let stamp = stampText(info, font: font, color: UIColor(Color.amber), width: width)
-            let stampHeight = textHeight(stamp, width: width)
-            let bottom = perforationBand + stampHeight + unit * 4
+            let amber = UIColor(Color.amber)
+            let stamp = StampBlock(
+                info, unit: unit, heroScale: 11, color: amber,
+                detailColor: amber.withAlphaComponent(0.8), width: width
+            )
+            let bottom = perforationBand + stamp.size.height + unit * 4
             let size = CGSize(width: width + side * 2, height: perforationBand + height + bottom)
             return render(size) { context in
                 UIColor(Color.ink).setFill()
@@ -210,27 +213,23 @@ enum FilmRenderer {
                         x += holeSize.width * 2
                     }
                 }
-                stamp.draw(
-                    with: CGRect(x: side, y: perforationBand * 2 + height + unit,
-                                 width: width, height: stampHeight),
-                    options: .usesLineFragmentOrigin, context: nil
-                )
+                stamp.draw(at: CGPoint(x: side, y: perforationBand * 2 + height + unit))
             }
         case .none:
             let inset = unit * 4
-            let stamp = stampText(info, font: font, color: UIColor(Color.paper),
-                                  width: width - inset * 2, alignment: .right)
-            let stampHeight = textHeight(stamp, width: width - inset * 2)
+            let paper = UIColor(Color.paper)
+            let stamp = StampBlock(
+                info, unit: unit, heroScale: 10, color: paper,
+                detailColor: paper.withAlphaComponent(0.9), width: width - inset * 2,
+                isTrailing: true
+            )
             let size = CGSize(width: width, height: height)
             return render(size) { context in
                 draw(photo, in: CGRect(origin: .zero, size: size), context)
                 context.cgContext.setShadow(offset: .zero, blur: unit,
                                             color: UIColor.black.withAlphaComponent(0.6).cgColor)
-                stamp.draw(
-                    with: CGRect(x: inset, y: height - inset - stampHeight,
-                                 width: width - inset * 2, height: stampHeight),
-                    options: .usesLineFragmentOrigin, context: nil
-                )
+                stamp.draw(at: CGPoint(x: width - inset - stamp.size.width,
+                                       y: height - inset - stamp.size.height))
             }
         }
     }
@@ -311,29 +310,87 @@ enum FilmRenderer {
         ])
     }
 
-    /// 한 줄에 들어가면 한 줄, 아니면 날짜·동네 / 기온·날씨 두 줄. 그래도 넘치면 글자를 줄인다.
-    private static func stampText(
-        _ info: CutInfo, font: UIFont, color: UIColor, width: CGFloat,
-        alignment: NSTextAlignment = .left
-    ) -> NSAttributedString {
+    /// 한글은 단어 단위로 줄을 바꾼다.
+    private static func paragraphStyle() -> NSMutableParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = alignment
-        paragraph.lineBreakMode = .byClipping
-        func attributed(_ text: String, _ font: UIFont) -> NSAttributedString {
-            NSAttributedString(string: text, attributes: [
-                .font: font, .foregroundColor: color, .paragraphStyle: paragraph, .kern: 0.4,
+        paragraph.lineBreakStrategy = .hangulWordPriority
+        return paragraph
+    }
+
+    /// 각인 블록: 큰 기온(또는 무드 태그) + 작은 세부 줄, 세로 가운데 정렬.
+    /// `isTrailing` 이면 [세부][기온] 순서로 오른쪽 정렬한다(프레임 없음).
+    private struct StampBlock {
+        private let hero: NSAttributedString?
+        private let detail: NSAttributedString
+        private let heroSize: CGSize
+        private let detailSize: CGSize
+        private let gap: CGFloat
+        private let isTrailing: Bool
+
+        var size: CGSize {
+            CGSize(width: heroSize.width + gap + detailSize.width,
+                   height: max(heroSize.height, detailSize.height))
+        }
+
+        init(
+            _ info: CutInfo, unit: CGFloat, heroScale: CGFloat, color: UIColor,
+            detailColor: UIColor, width: CGFloat, isTrailing: Bool = false
+        ) {
+            let heroFont = info.hasTemperature
+                ? UIFont.monospacedSystemFont(ofSize: unit * heroScale, weight: .semibold)
+                : UIFont.systemFont(ofSize: unit * heroScale * 0.5, weight: .semibold)
+            let hero = info.stampHero.map {
+                NSAttributedString(
+                    string: $0, attributes: [.font: heroFont, .foregroundColor: color]
+                )
+            }
+            let heroSize = hero.map {
+                CGSize(width: $0.size().width.rounded(.up), height: $0.size().height.rounded(.up))
+            } ?? .zero
+            let gap = hero == nil ? 0 : unit * 2.4
+            let available = width - heroSize.width - gap
+
+            // 가장 긴 단어가 넘치면 세부 글자만 3u 까지 줄인다. 기온은 줄이지 않는다.
+            let lines = info.stampDetailLines.joined(separator: "\n")
+            let words = lines.split(whereSeparator: \.isWhitespace).map(String.init)
+            var font = UIFont.monospacedSystemFont(ofSize: unit * 4, weight: .medium)
+            while font.pointSize > unit * 3,
+                  words.contains(where: {
+                      $0.size(withAttributes: [.font: font]).width > available
+                  }) {
+                font = font.withSize(max(unit * 3, font.pointSize * 0.92))
+            }
+            let paragraph = FilmRenderer.paragraphStyle()
+            paragraph.lineSpacing = unit * 0.8
+            paragraph.alignment = isTrailing ? .right : .left
+            let detail = NSAttributedString(string: lines, attributes: [
+                .font: font, .foregroundColor: detailColor, .paragraphStyle: paragraph,
             ])
+            let bounds = detail.boundingRect(
+                with: CGSize(width: available, height: .greatestFiniteMagnitude),
+                options: .usesLineFragmentOrigin, context: nil
+            )
+
+            self.hero = hero
+            self.detail = detail
+            self.heroSize = heroSize
+            self.detailSize = CGSize(width: min(available, bounds.width.rounded(.up) + 1),
+                                     height: bounds.height.rounded(.up))
+            self.gap = gap
+            self.isTrailing = isTrailing
         }
-        let single = attributed(info.stampLine, font)
-        if single.size().width <= width { return single }
-        let lines = info.stampLines.joined(separator: "\n")
-        var fitted = font
-        var text = attributed(lines, fitted)
-        while text.size().width > width, fitted.pointSize > 4 {
-            fitted = fitted.withSize(fitted.pointSize * 0.92)
-            text = attributed(lines, fitted)
+
+        func draw(at origin: CGPoint) {
+            let heroX = isTrailing ? origin.x + detailSize.width + gap : origin.x
+            let detailX = isTrailing ? origin.x : origin.x + heroSize.width + gap
+            hero?.draw(at: CGPoint(x: heroX, y: origin.y + (size.height - heroSize.height) / 2))
+            detail.draw(
+                with: CGRect(origin: CGPoint(x: detailX,
+                                             y: origin.y + (size.height - detailSize.height) / 2),
+                             size: detailSize),
+                options: .usesLineFragmentOrigin, context: nil
+            )
         }
-        return text
     }
 
     private static func textHeight(_ text: NSAttributedString, width: CGFloat) -> CGFloat {

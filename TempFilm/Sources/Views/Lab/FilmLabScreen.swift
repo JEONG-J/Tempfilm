@@ -58,14 +58,7 @@ struct FilmLabScreen: View {
             Button {
                 withAnimation(.snappy) { preset = item }
             } label: {
-                Label(isEquipped ? "장착됨" : "장착", systemImage: isEquipped ? "checkmark" : "plus")
-                    .labelStyle(EquipLabelStyle(showsIcon: isEquipped))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(isEquipped ? Color.ink : .paper)
-                    .padding(.vertical, 7)
-                    .padding(.horizontal, Spacing.m)
-                    .background(isEquipped ? Color.amber : .glassFillStrong, in: .capsule)
-                    .fixedSize()
+                EquipCapsule(isEquipped: isEquipped)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isEquipped ? "\(item.name) 장착됨" : "\(item.name) 장착")
@@ -156,17 +149,5 @@ struct FilmLabScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-/// 장착됨일 때만 체크 아이콘을 보인다.
-private struct EquipLabelStyle: LabelStyle {
-    let showsIcon: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) {
-            if showsIcon { configuration.icon }
-            configuration.title
-        }
     }
 }
