@@ -1,0 +1,195 @@
+//
+//  SettingsSheet.swift
+//  TempFilm
+//
+//  Created by euijjang97 on 12/7/26.
+//
+
+import SwiftUI
+
+/// 설정: 위치·날씨 → 권한 → 저장 → 날씨 데이터 출처 → 버전
+struct SettingsSheet: View {
+    // MARK: - Property
+
+    @Environment(CameraEngine.self) private var camera
+    @Environment(LocationWeatherService.self) private var weather
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @AppStorage(StorageKey.autoSave) private var autoSave = false
+    @State private var attribution: (mark: URL?, legal: URL)?
+    @State private var isRefreshing = false
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? ""
+        let build = info?["CFBundleVersion"] as? String ?? ""
+        return "온도필름 \(short) (\(build))"
+    }
+
+    private static let versionID = "version"
+
+    // MARK: - Body
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                Form {
+                    Section("위치·날씨") {
+                        LabeledContent {
+                            Text(locationText)
+                        } label: {
+                            Label("현재 위치", systemImage: "location")
+                        }
+                        LabeledContent {
+                            Text(weatherText)
+                        } label: {
+                            Label("날씨", systemImage: weather.snapshot?.symbol ?? "cloud")
+                        }
+                        Button {
+                            Task {
+                                isRefreshing = true
+                                await weather.refresh(force: true)
+                                isRefreshing = false
+                            }
+                        } label: {
+                            Label(
+                                isRefreshing ? "새로고침 중" : "지금 새로고침",
+                                systemImage: "arrow.clockwise"
+                            )
+                        }
+                        .disabled(isRefreshing)
+                    }
+
+                    Section("권한") {
+                        permissionRow("카메라", symbol: "camera", status: cameraPermission)
+                        permissionRow("위치", symbol: "location", status: locationPermission)
+                        permissionRow("사진 저장", symbol: "photo", status: PhotoLibrary.permission)
+                        Button("설정 앱에서 권한 열기", systemImage: "gear") {
+                            openURL(URL(string: UIApplication.openSettingsURLString)!)
+                        }
+                    }
+
+                    Section {
+                        Toggle(isOn: $autoSave) {
+                            Label("촬영 후 자동 저장", systemImage: "square.and.arrow.down")
+                        }
+                    } header: {
+                        Text("저장")
+                    } footer: {
+                        Text("현상이 끝나면 사진 앱에 바로 저장해요.")
+                    }
+
+                    Section {
+                        appleWeatherRow
+                        Link(destination: URL(string: "https://open-meteo.com/")!) {
+                            LabeledContent("Open-Meteo", value: "CC BY 4.0")
+                        }
+                    } header: {
+                        Text("날씨 데이터 출처")
+                    } footer: {
+                        Text("WeatherKit을 쓸 수 없을 때 Open-Meteo로 대신해요.")
+                    }
+
+                    Section {
+                        Text(version)
+                            .foregroundStyle(Color.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .id(Self.versionID)
+                    }
+                }
+                .task {
+                    #if DEBUG
+                    // 디버그 캡처용(-scrollToBottom): Form 은 defaultScrollAnchor 를 따르지 않는다.
+                    if ProcessInfo.processInfo.arguments.contains("-scrollToBottom") {
+                        proxy.scrollTo(Self.versionID, anchor: .bottom)
+                    }
+                    #endif
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("설정")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("완료") { dismiss() }
+                }
+            }
+        }
+        .tint(.amber)
+        .task { attribution = await weather.attribution() }
+    }
+
+    private var appleWeatherRow: some View {
+        Link(destination: attribution?.legal
+             ?? URL(string: "https://weatherkit.apple.com/legal-attribution.html")!) {
+            LabeledContent {
+                Text("법적 고지")
+            } label: {
+                if let mark = attribution?.mark {
+                    AsyncImage(url: mark) { image in
+                        image.resizable().scaledToFit()
+                    } placeholder: {
+                        Text("Apple 날씨")
+                    }
+                    .frame(height: 16)
+                    .accessibilityLabel("Apple 날씨")
+                } else {
+                    Label("Apple 날씨", systemImage: "cloud.sun")
+                }
+            }
+        }
+    }
+
+    // MARK: - Function
+
+    private var locationText: String {
+        switch weather.state {
+        case .ready(let snapshot): snapshot.neighborhood ?? "동네 이름 없음"
+        case .loading: "읽는 중"
+        case .denied: "위치 꺼짐"
+        case .failed: "읽지 못함"
+        }
+    }
+
+    private var weatherText: String {
+        guard let snapshot = weather.snapshot else { return "없음" }
+        let source = switch snapshot.source {
+        case .weatherKit: "Apple 날씨"
+        case .openMeteo: "Open-Meteo"
+        case .mock: "테스트 값"
+        }
+        let temperature = CutInfo.temperatureText(snapshot.temperatureC)
+        return "\(temperature) \(snapshot.condition.label) · \(source)"
+    }
+
+    private var cameraPermission: (isGranted: Bool, label: String) {
+        switch camera.status {
+        case .running: (true, "허용")
+        case .unauthorized: (false, "꺼짐")
+        case .idle, .failed: (false, "확인 전")
+        }
+    }
+
+    private var locationPermission: (isGranted: Bool, label: String) {
+        switch weather.state {
+        case .ready: (true, "허용")
+        case .denied: (false, "꺼짐")
+        case .loading, .failed: (false, "확인 전")
+        }
+    }
+
+    private func permissionRow(
+        _ title: String, symbol: String, status: (isGranted: Bool, label: String)
+    ) -> some View {
+        LabeledContent {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(status.isGranted ? Color.statusOn : .textTertiary)
+                    .frame(width: 8, height: 8)
+                Text(status.label)
+            }
+        } label: {
+            Label(title, systemImage: symbol)
+        }
+    }
+}
