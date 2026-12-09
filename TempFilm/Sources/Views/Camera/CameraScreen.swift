@@ -8,7 +8,7 @@
 import SwiftData
 import SwiftUI
 
-/// 카메라 탭: 뷰파인더 · 각인 미리보기 · 촬영 행
+/// 카메라 탭: 뷰파인더 · 각인 줄 · 촬영 행. 컨트롤은 촬영 행에만 둔다.
 struct CameraScreen: View {
     // MARK: - Property
 
@@ -25,14 +25,13 @@ struct CameraScreen: View {
     @AppStorage(StorageKey.frame) private var frame = FrameStyle.polaroid
     @AppStorage(StorageKey.ratio) private var ratio = AspectRatio.threeFour
     @AppStorage(StorageKey.moodTag) private var moodTag = MoodTag.sunny
+    @AppStorage(StorageKey.hasStarted) private var hasStarted = false
+    @AppStorage(StorageKey.coachStep) private var coachStep = CoachStep.stamp
 
     @Query(Self.latestDescriptor) private var latestShots: [Shot]
 
     @State private var shutterCount = 0
     @State private var isCompact = false
-    @State private var viewfinderWidth: CGFloat = 0
-    /// 제안 칩을 닫은 무드. 앱을 다시 실행하기 전까지 숨긴다.
-    @State private var dismissedMoods: Set<WeatherMood> = []
     /// 디스크 저장에 실패한 컷. 버리지 않고 다시 시도할 수 있게 들고 있는다.
     @State private var unsavedCut: (image: CGImage, info: CutInfo)?
     @State private var errorMessage: String?
@@ -57,9 +56,12 @@ struct CameraScreen: View {
 
     var body: some View {
         VStack(spacing: Spacing.s) {
-            viewfinder
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            stampPreview
+            // 뷰파인더와 각인 줄은 한 덩어리로 위에 붙이고, 남는 세로는 촬영 행 위로 보낸다.
+            VStack(spacing: Spacing.s) {
+                viewfinder
+                StampLine(info: currentInfo)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             captureRow
         }
         .padding(.horizontal, 18)
@@ -70,16 +72,12 @@ struct CameraScreen: View {
                 .ignoresSafeArea()
         }
         .onGeometryChange(for: Bool.self) { $0.size.height < 560 } action: { isCompact = $0 }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                WeatherBadge { isSettingsPresented = true }
-            }
-            ToolbarSpacer(.flexible)
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("설정", systemImage: "gearshape") { isSettingsPresented = true }
-            }
+        .toolbar(.hidden, for: .navigationBar)
+        // 시작 카드를 지나기 전에는 카메라 권한을 묻지 않는다.
+        .task(id: hasStarted) {
+            guard hasStarted else { return }
+            await camera.start()
         }
-        .task { await camera.start() }
         .onDisappear { Task { await camera.stop() } }
         .sensoryFeedback(.impact(weight: .heavy), trigger: shutterCount)
         .sensoryFeedback(.error, trigger: errorMessage) { _, message in message != nil }
@@ -115,7 +113,7 @@ struct CameraScreen: View {
         .overlay {
             ShutterLeak(trigger: shutterCount, glow: glow, reducesMotion: reducesMotion)
         }
-        .overlay { viewfinderControls }
+        .overlay(alignment: .bottom) { coachOverlay }
         .clipShape(.rect(cornerRadius: Radius.card))
         // 그림자를 프리뷰(MTKView)에 직접 걸면 매 프레임 오프스크린 렌더링이 생겨 정적 판에 건다.
         .background {
@@ -124,7 +122,6 @@ struct CameraScreen: View {
                 .shadow(color: glow.opacity(0.3), radius: isCompact ? 20 : 28)
         }
         .aspectRatio(ratio.value, contentMode: .fit)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewfinderWidth = $0 }
         .animation(.snappy, value: ratio)
     }
 
@@ -144,133 +141,37 @@ struct CameraScreen: View {
         .background(Color.surfaceSheet)
     }
 
-    private var viewfinderControls: some View {
-        GlassEffectContainer(spacing: 0) {
-            VStack(spacing: Spacing.s) {
-                HStack {
-                    Button {
-                        camera.isFlashOn.toggle()
-                    } label: {
-                        Image(systemName: camera.isFlashOn ? "bolt.fill" : "bolt.slash")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(camera.isFlashOn ? Color.amber : .paper)
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 40, height: 40)
-                            .contentShape(.rect.inset(by: -2))
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .accessibilityLabel(camera.isFlashOn ? "플래시 켜짐" : "플래시 꺼짐")
+    // MARK: - Coach
 
-                    Spacer()
-
-                    Button {
-                        ratio = ratio == .threeFour ? .fourFive : .threeFour
-                    } label: {
-                        Text(ratio.label)
-                            .font(.stamp(14, weight: .semibold))
-                            .foregroundStyle(Color.paper)
-                            .contentTransition(.numericText())
-                            .padding(.horizontal, 14)
-                            .frame(height: 40)
-                            .contentShape(.rect.inset(by: -2))
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .accessibilityLabel("비율 \(ratio.label)")
-                }
-                Spacer()
-                // 날씨를 모르면 제안하지 않는다. 카메라를 못 쓰면 칩이 "설정 열기" 를 가린다.
-                if camera.status != .unauthorized, camera.status != .failed,
-                   let mood = weather.snapshot?.mood,
-                   let suggested = mood.chipPreset(current: preset, dismissed: dismissedMoods) {
-                    suggestionChip(mood: mood, suggested: suggested)
-                        .transition(.opacity)
-                }
-                FilmDial(selection: $preset, isCompact: viewfinderWidth < 300)
-                    .frame(height: 48)
-            }
-            .padding(Spacing.m)
+    private var coachMessage: String? {
+        guard hasStarted, developedShot == nil else { return nil }
+        switch coachStep {
+        case .stamp:
+            return camera.status == .running ? "셔터를 누르면 아래 한 줄이 사진에 새겨져요" : nil
+        case .film:
+            guard !latestShots.isEmpty, !camera.isDeveloping else { return nil }
+            return "필름을 갈아 끼우면 색이 달라져요\n맨 아래 필름 이름을 눌러 보세요"
+        case .done:
+            return nil
         }
     }
 
-    private func suggestionChip(mood: WeatherMood, suggested: FilmPreset) -> some View {
-        let lead = Text(mood.suggestionLead).foregroundStyle(Color.textSecondary)
-        let name = Text(suggested.name)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color.paper)
-        return HStack(spacing: Spacing.s) {
-            Circle()
-                .fill(LinearGradient(colors: suggested.swatch, startPoint: .topLeading,
-                                     endPoint: .bottomTrailing))
-                .frame(width: 24, height: 24)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Spacing.xs) {
-                    lead.font(.footnote)
-                    name
-                }
-                .fixedSize()
-                VStack(alignment: .leading, spacing: 0) {
-                    lead.font(.caption2)
-                    name
-                }
-                .fixedSize()
+    /// 뷰파인더 안 아래쪽. 꼬리 끝이 뷰파인더 아래 가장자리에서 `Spacing.m` 위에 온다.
+    private var coachOverlay: some View {
+        ZStack {
+            if let message = coachMessage {
+                CoachBubble(text: message) { advanceCoach() }
+                    .padding(.horizontal, Spacing.m)
+                    .padding(.bottom, Spacing.m)
+                    .id(coachStep)
+                    .transition(reducesMotion
+                        ? .opacity : .opacity.combined(with: .offset(y: Constants.coachRise)))
             }
-            .accessibilityElement(children: .combine)
-            Button {
-                withAnimation(.snappy) { preset = suggested }
-            } label: {
-                EquipCapsule()
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(suggested.name) 장착")
-            Button {
-                withAnimation(.snappy) { _ = dismissedMoods.insert(mood) }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.textSecondary)
-                    .frame(width: 28, height: 28)
-                    .contentShape(.rect.inset(by: -8))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("필름 제안 닫기")
         }
-        .padding(EdgeInsets(top: 5, leading: 6, bottom: 5, trailing: 5))
-        .glassEffect(.regular, in: .capsule)
+        .animation(reducesMotion ? Motion.reduced : .snappy, value: coachMessage)
     }
 
-    // MARK: - Stamp, capture row
-
-    private var stampPreview: some View {
-        let info = currentInfo
-        let hero = Text(info.stampHero ?? "")
-            .font(info.hasTemperature
-                  ? .stamp(15, weight: .semibold) : .system(size: 14, weight: .semibold))
-            .temperatureReading(info.hasTemperature ? info.temperatureC : nil)
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
-            RecordingLED(reducesMotion: reducesMotion)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                    hero
-                    Text(info.stampDetailLines.joined(separator: " · "))
-                        .font(.stamp(12))
-                }
-                .fixedSize()
-                VStack(spacing: 2) {
-                    hero
-                    Text(info.stampDetailLines.joined(separator: "\n"))
-                        .font(.stamp(12))
-                        .multilineTextAlignment(.center)
-                }
-            }
-            .foregroundStyle(Color.amber)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("각인 미리보기 \(info.stampLine)")
-    }
+    // MARK: - Capture row
 
     private var captureRow: some View {
         let shutter: CGFloat = isCompact ? 64 : 76
@@ -285,24 +186,71 @@ struct CameraScreen: View {
                 }
                     .disabled(camera.status != .running || camera.isDeveloping)
                 Spacer()
-                Button {
-                    withAnimation(.snappy) { frame = frame.next }
-                } label: {
-                    Image(systemName: frame.symbol)
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(Color.paper)
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: side, height: side)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel("프레임 \(frame.label)")
-                .accessibilityHint("눌러서 다음 프레임으로 바꿔요")
-                .frame(width: slot)
+                optionsMenu(side: side)
+                    .frame(width: slot)
             }
             .padding(.horizontal, isCompact ? 10 : 6)
         }
         .frame(height: shutter + 4)
+    }
+
+    /// 프레임 · 비율 · 플래시 · 설정을 모은 메뉴. 플래시가 켜져 있으면 번개 배지가 붙는다.
+    private func optionsMenu(side: CGFloat) -> some View {
+        Menu {
+            Section("프레임") {
+                Picker("프레임", selection: $frame) {
+                    ForEach(FrameStyle.allCases) { style in
+                        Label(style.label, systemImage: style.symbol).tag(style)
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+            Section("비율") {
+                Picker("비율", selection: $ratio) {
+                    ForEach(AspectRatio.allCases) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+            Toggle(
+                "플래시", systemImage: camera.isFlashOn ? "bolt.fill" : "bolt.slash",
+                isOn: Bindable(camera).isFlashOn
+            )
+            Button("설정", systemImage: "gearshape") { isSettingsPresented = true }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Color.paper)
+                .frame(width: side, height: side)
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .overlay {
+            if camera.isFlashOn {
+                flashBadge
+                    .offset(x: Constants.badgeOffset, y: -Constants.badgeOffset)
+                    .transition(reducesMotion
+                        ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+            }
+        }
+        .animation(reducesMotion ? Motion.reduced : .snappy, value: camera.isFlashOn)
+        .accessibilityLabel("촬영 옵션")
+        .accessibilityValue(camera.isFlashOn ? "플래시 켜짐" : "")
+    }
+
+    /// 켜짐을 색만이 아니라 모양(번개 원)으로도 알린다. 표시 전용.
+    private var flashBadge: some View {
+        Image(systemName: "bolt.fill")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(Color.ink)
+            .frame(width: Constants.badgeSize, height: Constants.badgeSize)
+            .background(Color.amber, in: .circle)
+            .padding(Constants.badgeBorder)
+            .background(Color.ink, in: .circle)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private func latestSlot(size: CGFloat) -> some View {
@@ -345,6 +293,7 @@ struct CameraScreen: View {
     private func shoot() async {
         guard !camera.isDeveloping else { return }
         shutterCount += 1
+        if coachStep == .stamp { coachStep = .film }
         var info = currentInfo
         do {
             let image = try await camera.develop(preset: info.preset, ratio: ratio)
@@ -354,6 +303,10 @@ struct CameraScreen: View {
         } catch {
             errorMessage = "현상하지 못했어요. 다시 찍어 주세요."
         }
+    }
+
+    private func advanceCoach() {
+        coachStep = coachStep == .stamp ? .film : .done
     }
 
     private func storeUnsavedCut() async {
@@ -367,6 +320,16 @@ struct CameraScreen: View {
         } catch {
             errorMessage = "기기 저장 공간을 확인한 뒤 다시 시도해 주세요."
         }
+    }
+}
+
+private extension CameraScreen {
+    enum Constants {
+        static let badgeSize: CGFloat = 18
+        static let badgeBorder: CGFloat = 2
+        /// 옵션 버튼 중심에서 우상단 45° 지점
+        static let badgeOffset: CGFloat = 17
+        static let coachRise: CGFloat = 4
     }
 }
 
@@ -470,25 +433,5 @@ private struct ShutterLeak: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-/// 각인 미리보기 앞 기록 LED. 동작 줄이기면 켜진 채로 멈춘다.
-private struct RecordingLED: View {
-    let reducesMotion: Bool
-
-    var body: some View {
-        let dot = Circle()
-            .fill(Color.amber)
-            .frame(width: 5, height: 5)
-        if reducesMotion {
-            dot
-        } else {
-            dot.phaseAnimator([1.0, 0.45]) { content, opacity in
-                content.opacity(opacity)
-            } animation: { _ in
-                .easeInOut(duration: 1.6)
-            }
-        }
     }
 }

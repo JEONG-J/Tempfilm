@@ -18,15 +18,22 @@ enum AppTab: String, Hashable {
 struct RootView: View {
     // MARK: - Property
 
+    @Environment(CameraEngine.self) private var camera
     @Environment(LocationWeatherService.self) private var weather
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+
+    @AppStorage(StorageKey.hasStarted) private var hasStarted = false
+    @AppStorage(StorageKey.coachStep) private var coachStep = CoachStep.stamp
 
     @State private var selectedTab = AppTab.camera
     @State private var darkroomPath: [Shot] = []
     @State private var developedShot: Shot?
     @State private var isSwapSheetPresented = false
     @State private var isSettingsPresented = false
+    #if DEBUG
+    @State private var didApplyLaunch = false
+    #endif
 
     // MARK: - Body
 
@@ -65,26 +72,54 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.25), value: developedShot == nil)
+        .overlay {
+            if !hasStarted {
+                WelcomeCard(onStart: start)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: hasStarted)
         .background(Color.ink.ignoresSafeArea())
-        .task { await prepare() }
+        .onChange(of: isSwapSheetPresented) { _, isPresented in
+            if isPresented, coachStep == .film { coachStep = .done }
+        }
+        .task(id: hasStarted) { await prepare() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await weather.refresh() } }
+            if phase == .active, hasStarted { Task { await weather.refresh() } }
         }
     }
 
     // MARK: - Function
 
+    /// 권한 순서: 카메라 → 위치. 알림 응답이 끝날 때까지 카드를 그대로 둔다.
+    private func start() async {
+        await camera.start()
+        await weather.refresh()
+        hasStarted = true
+    }
+
     private func prepare() async {
         #if DEBUG
+        // 시작 카드를 지나 다시 불려도 실행 인자는 한 번만 적용한다.
+        if !didApplyLaunch {
+            didApplyLaunch = true
+            await applyLaunch()
+        }
+        #endif
+        guard hasStarted else { return }
+        await weather.refresh()
+    }
+
+    #if DEBUG
+    private func applyLaunch() async {
         let launch = await DebugLaunch.apply(to: modelContext)
         selectedTab = launch.tab ?? selectedTab
         darkroomPath = launch.detail.map { [$0] } ?? []
         developedShot = launch.result
         isSwapSheetPresented = launch.showsSwapSheet
         isSettingsPresented = launch.showsSettings
-        #endif
-        await weather.refresh()
     }
+    #endif
 }
 
 private extension View {

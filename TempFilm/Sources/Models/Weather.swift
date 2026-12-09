@@ -169,17 +169,29 @@ enum WeatherMood: CaseIterable, Sendable {
         }
     }
 
-    /// 카메라 제안 칩에 띄울 필름. 이미 장착했거나 닫은 무드면 없다.
-    func chipPreset(current: FilmPreset, dismissed: Set<WeatherMood>) -> FilmPreset? {
-        suggestedPreset == current || dismissed.contains(self) ? nil : suggestedPreset
+    /// 이 무드의 필름 계열
+    var family: FilmFamily {
+        switch self {
+        case .clear, .sunset: .daylight
+        case .rain, .cloudy, .snow: .overcast
+        case .night: .night
+        }
     }
 
     /// 이 무드에 권하는 필름
     var suggestedPreset: FilmPreset {
         switch self {
-        case .clear, .sunset: .warmDaylight
-        case .rain, .cloudy, .snow: .rainyCool
+        case .clear: .warmDaylight
+        case .sunset: .goldenHour
+        case .rain: .rainyCool
+        case .cloudy: .cloudyMatte
+        case .snow: .snowBlue
         case .night: .nightCine
         }
+    }
+
+    /// 지금 필름과 다를 때만 권하는 필름
+    func recommendation(excluding current: FilmPreset) -> FilmPreset? {
+        suggestedPreset == current ? nil : suggestedPreset
     }
 }

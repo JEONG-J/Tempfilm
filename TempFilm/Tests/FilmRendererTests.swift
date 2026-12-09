@@ -87,6 +87,16 @@ struct FilmRendererTests {
         #expect(Self.averageLevel(center) > 0.08)
     }
 
+    @Test("모든 필름은 입력과 같은 범위의 이미지를 낸다", arguments: FilmPreset.allCases)
+    func applyKeepsExtent(preset: FilmPreset) {
+        let input = CIImage(color: CIColor(red: 0.4, green: 0.5, blue: 0.6))
+            .cropped(to: CGRect(x: 0, y: 0, width: 120, height: 160))
+
+        let output = FilmRenderer.apply(preset, to: input)
+
+        #expect(output.extent == input.extent)
+    }
+
     @Test("사진 자리는 프레임 이미지에서 사진이 그려진 곳과 맞는다", arguments: [
         FrameStyle.polaroid, .film35, .none,
     ])

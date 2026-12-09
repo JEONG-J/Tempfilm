@@ -5,10 +5,9 @@
 //  Created by euijjang97 on 12/7/26.
 //
 
-import SwiftData
 import SwiftUI
 
-/// 액세서리를 누르면 뜨는 필름 교체 시트: 날씨 요약 · 프리셋 2×2 · 최근 컷
+/// 액세서리를 누르면 뜨는 필름 교체 시트: 오늘의 필름 카드 · 날씨 계열별 프리셋 격자
 struct FilmSwapSheet: View {
     // MARK: - Property
 
@@ -16,60 +15,38 @@ struct FilmSwapSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(StorageKey.preset) private var preset = FilmPreset.warmDaylight
     @AppStorage(StorageKey.moodTag) private var moodTag = MoodTag.sunny
-    @Query(Self.recentDescriptor) private var recentShots: [Shot]
-    @State private var scrolledTile: FilmPreset?
 
-    private static var recentDescriptor: FetchDescriptor<Shot> {
-        var descriptor = FetchDescriptor<Shot>(
-            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
-        )
-        descriptor.fetchLimit = 4
-        return descriptor
+    /// 추천·"오늘" 계열의 기준 무드. 읽는 중이면 없다.
+    private var todayMood: WeatherMood? {
+        if let snapshot = weather.snapshot { return snapshot.mood }
+        return weather.state == .loading ? nil : moodTag.mood
+    }
+
+    /// 오늘 계열을 맨 위로, 나머지는 기본 순서
+    private var orderedFamilies: [FilmFamily] {
+        guard let today = todayMood?.family else { return FilmFamily.allCases }
+        return [today] + FilmFamily.allCases.filter { $0 != today }
     }
 
     // MARK: - Body
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.l) {
-                    weatherSummary
-                    LazyVGrid(
-                        columns: Array(
-                            repeating: GridItem(.flexible(), spacing: Spacing.m), count: 2
-                        ),
-                        spacing: Spacing.m
-                    ) {
-                        ForEach(FilmPreset.allCases) { presetTile($0).id($0) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Spacing.l) {
+                        weatherSummary
+                        ForEach(orderedFamilies) { familySection($0) }
                     }
-                    .scrollTargetLayout()
-                    if !recentShots.isEmpty {
-                        Text("최근 컷")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.textSecondary)
-                        HStack(spacing: Spacing.s) {
-                            ForEach(recentShots) { shot in
-                                CutView(fileURL: shot.fileURL, maxPixel: 200)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 72)
-                                    .clipShape(.rect(cornerRadius: Radius.photo))
-                                    .accessibilityHidden(true)
-                            }
-                            ForEach(recentShots.count..<4, id: \.self) { _ in
-                                Color.clear.frame(maxWidth: .infinity, maxHeight: 72)
-                            }
-                        }
-                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, Spacing.xl)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, Spacing.xl)
-            }
-            .debugScrollAnchor()
-            .scrollPosition(id: $scrolledTile, anchor: .center)
-            .onAppear {
-                // 첫 줄은 이미 보인다. 날씨 요약이 가려지지 않도록 둘째 줄부터만 맞춘다.
-                if FilmPreset.allCases.firstIndex(of: preset).map({ $0 >= 2 }) == true {
-                    scrolledTile = preset
+                .debugScrollAnchor()
+                .onAppear {
+                    // 장착 필름이 맨 위 계열 밖에 있을 때만 그 타일로 맞춘다.
+                    if preset.family != orderedFamilies.first {
+                        proxy.scrollTo(preset, anchor: .center)
+                    }
                 }
             }
             .navigationTitle("필름 교체")
@@ -83,6 +60,18 @@ struct FilmSwapSheet: View {
         .presentationDetents([.medium, .large])
         .presentationBackground(Color.surfaceSheet)
         .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: preset)
+    }
+
+    private func familySection(_ family: FilmFamily) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            FamilyHeader(family: family, isToday: family == todayMood?.family)
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.m), count: 2),
+                spacing: Spacing.m
+            ) {
+                ForEach(family.presets) { presetTile($0).id($0) }
+            }
+        }
     }
 
     private var weatherSummary: some View {
@@ -101,19 +90,25 @@ struct FilmSwapSheet: View {
                         Text(updatedCaption(snapshot))
                             .font(.footnote)
                             .foregroundStyle(Color.textSecondary)
+                    } else if todayMood != nil {
+                        Text("고른 무드로 추천해요")
+                            .font(.footnote)
+                            .foregroundStyle(Color.textSecondary)
                     }
                 }
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
-            // 날씨를 모르면 제안하지 않는다.
-            if let mood = weather.snapshot?.mood {
+            // 읽는 중에는 제안하지 않는다. 날씨를 못 읽으면 고른 무드로 제안한다.
+            if let mood = todayMood {
                 Color.hairline.frame(height: 1)
                 suggestionRow(mood)
             }
         }
         .padding(14)
         .background(Color.surfaceCell, in: .rect(cornerRadius: Radius.cell))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("오늘의 필름")
     }
 
     private func suggestionRow(_ mood: WeatherMood) -> some View {
@@ -126,6 +121,7 @@ struct FilmSwapSheet: View {
                 Circle()
                     .fill(LinearGradient(colors: suggested.swatch, startPoint: .topLeading,
                                          endPoint: .bottomTrailing))
+                    .overlay { Circle().strokeBorder(Color.hairline, lineWidth: 1) }
                     .frame(width: 20, height: 20)
                 Text("\(mood.suggestionLead) \(suggested.name)")
                     .font(.subheadline.weight(.semibold))
@@ -194,7 +190,7 @@ struct FilmSwapSheet: View {
         } label: {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 PresetSampleView(preset: item)
-                    .frame(height: 92)
+                    .aspectRatio(2, contentMode: .fit)
                     .clipShape(.rect(cornerRadius: Radius.photo))
                 Text(item.name)
                     .font(.subheadline.weight(.semibold))

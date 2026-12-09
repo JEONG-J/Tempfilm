@@ -166,6 +166,12 @@ private struct DevelopEffect: ViewModifier, Animatable {
     }
 }
 
+/// 견본은 프리셋마다 한 번만 만들어 다시 쓴다.
+@MainActor
+private enum SampleCache {
+    static var images: [FilmPreset: CGImage] = [:]
+}
+
 /// 프리셋 견본(샘플 장면 + 실제 필터)
 struct PresetSampleView: View {
     let preset: FilmPreset
@@ -183,7 +189,14 @@ struct PresetSampleView: View {
                 }
             }
             .clipped()
-            .task(id: preset) { image = await FilmRenderer.sample(preset) }
+            .task(id: preset) {
+                if let cached = SampleCache.images[preset] {
+                    image = cached
+                    return
+                }
+                image = await FilmRenderer.sample(preset)
+                SampleCache.images[preset] = image
+            }
             .accessibilityHidden(true)
     }
 }

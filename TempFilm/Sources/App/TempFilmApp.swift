@@ -21,7 +21,9 @@ struct TempFilmApp: App {
         // 시뮬레이터에는 카메라가 없고 WeatherKit 은 등록된 App ID 서명이 없으면 실패한다.
         _camera = State(initialValue: CameraEngine(feed: MockCameraFeed()))
         _weather = State(initialValue: LocationWeatherService(
-            source: MockWeatherSource(isDenied: DebugLaunch.deniesWeather)
+            source: MockWeatherSource(
+                isDenied: DebugLaunch.deniesWeather, mood: DebugLaunch.weatherMood
+            )
         ))
         #else
         _camera = State(initialValue: CameraEngine(feed: LiveCameraFeed()))

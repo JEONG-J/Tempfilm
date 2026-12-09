@@ -14,32 +14,86 @@ enum StorageKey {
     static let ratio = "ratio"
     static let moodTag = "moodTag"
     static let autoSave = "autoSave"
+    static let hasStarted = "hasStarted"
+    static let coachStep = "coachStep"
 }
 
-/// 필름 프리셋 4종. 필터 값은 `FilmRenderer.apply(_:to:)` 에 있다.
-enum FilmPreset: String, CaseIterable, Identifiable, Codable, Sendable {
-    case warmDaylight
-    case rainyCool
-    case nightCine
-    case monoTriX
+/// 필름 계열. 날씨로 나눈다.
+enum FilmFamily: String, CaseIterable, Identifiable, Sendable {
+    case daylight
+    case overcast
+    case night
 
     var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .daylight: "맑은 날"
+        case .overcast: "흐리고 젖은 날"
+        case .night: "밤"
+        }
+    }
+
+    var presets: [FilmPreset] { FilmPreset.allCases.filter { $0.family == self } }
+}
+
+/// 필름 프리셋 12종(계열 3 × 4). 필터 값은 `FilmRenderer.apply(_:to:)` 에 있다.
+/// 기존 rawValue 는 `Shot` 저장에 쓰이므로 바꾸거나 지우지 않는다.
+enum FilmPreset: String, CaseIterable, Identifiable, Codable, Sendable {
+    case warmDaylight
+    case goldenHour
+    case summerFade
+    case monoTriX
+    case rainyCool
+    case cloudyMatte
+    case snowBlue
+    case monoSoft
+    case nightCine
+    case neonTeal
+    case sodiumLamp
+    case monoNight
+
+    var id: Self { self }
+
+    var family: FilmFamily {
+        switch self {
+        case .warmDaylight, .goldenHour, .summerFade, .monoTriX: .daylight
+        case .rainyCool, .cloudyMatte, .snowBlue, .monoSoft: .overcast
+        case .nightCine, .neonTeal, .sodiumLamp, .monoNight: .night
+        }
+    }
 
     var name: String {
         switch self {
         case .warmDaylight: "Warm Daylight"
-        case .rainyCool: "Rainy Cool"
-        case .nightCine: "Night Cine 800"
+        case .goldenHour: "Golden Hour"
+        case .summerFade: "Summer Fade"
         case .monoTriX: "Mono Tri-X"
+        case .rainyCool: "Rainy Cool"
+        case .cloudyMatte: "Cloudy Matte"
+        case .snowBlue: "Snow Blue"
+        case .monoSoft: "Mono Soft"
+        case .nightCine: "Night Cine 800"
+        case .neonTeal: "Neon Teal"
+        case .sodiumLamp: "Sodium Lamp"
+        case .monoNight: "Mono Night"
         }
     }
 
     var summary: String {
         switch self {
         case .warmDaylight: "따뜻한 색온도와 부드러운 하이라이트"
-        case .rainyCool: "차가운 색온도, 낮은 채도, 들린 블랙"
-        case .nightCine: "청록 그림자와 붉은 번짐, 강한 그레인"
+        case .goldenHour: "노을빛 앰버와 짙은 주변부"
+        case .summerFade: "햇빛에 바랜 여름, 옅은 색과 들린 블랙"
         case .monoTriX: "높은 콘트라스트의 흑백, 굵은 그레인"
+        case .rainyCool: "차가운 색온도, 낮은 채도, 들린 블랙"
+        case .cloudyMatte: "흐린 날의 중성 톤, 부드러운 매트"
+        case .snowBlue: "밝고 푸른 그림자, 고운 입자"
+        case .monoSoft: "낮은 대비의 흑백, 안개 같은 회색"
+        case .nightCine: "청록 그림자와 붉은 번짐, 강한 그레인"
+        case .neonTeal: "청록 그림자와 분홍 네온, 번지는 불빛"
+        case .sodiumLamp: "주황 가로등 아래의 밤, 깊은 주변부"
+        case .monoNight: "거친 입자와 깊은 블랙의 밤 흑백"
         }
     }
 
@@ -50,6 +104,14 @@ enum FilmPreset: String, CaseIterable, Identifiable, Codable, Sendable {
         case .rainyCool: [Color(hex: 0xB7C4D2), Color(hex: 0x4A566B)]
         case .nightCine: [Color(hex: 0x3DDBD9), Color(hex: 0xFF4F8B)]
         case .monoTriX: [Color(hex: 0xF4F4F4), Color(hex: 0x1A1A1A)]
+        case .goldenHour: [Color(hex: 0xFFB61F), Color(hex: 0xA63A1A)]
+        case .summerFade: [Color(hex: 0xF4E4C1), Color(hex: 0x9CCFB4)]
+        case .cloudyMatte: [Color(hex: 0xDCCBAE), Color(hex: 0x7A6F62)]
+        case .snowBlue: [Color(hex: 0xF2F7FF), Color(hex: 0x6FA3E0)]
+        case .monoSoft: [Color(hex: 0xE8E8E8), Color(hex: 0x8C8C8C)]
+        case .neonTeal: [Color(hex: 0x2A1B5C), Color(hex: 0x19E6C1)]
+        case .sodiumLamp: [Color(hex: 0xFF7A1A), Color(hex: 0x1F1A33)]
+        case .monoNight: [Color(hex: 0x5E5E5E), Color(hex: 0x050505)]
         }
     }
 }

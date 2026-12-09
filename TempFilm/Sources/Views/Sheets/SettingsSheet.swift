@@ -16,6 +16,7 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @AppStorage(StorageKey.autoSave) private var autoSave = false
+    @AppStorage(StorageKey.coachStep) private var coachStep = CoachStep.stamp
     @State private var attribution: (mark: URL?, legal: URL)?
     @State private var isRefreshing = false
 
@@ -79,6 +80,18 @@ struct SettingsSheet: View {
                         Text("저장")
                     } footer: {
                         Text("현상이 끝나면 사진 앱에 바로 저장해요.")
+                    }
+
+                    Section {
+                        Button {
+                            coachStep = .stamp
+                            dismiss()
+                        } label: {
+                            Label("안내 다시 보기", systemImage: "text.bubble")
+                                .foregroundStyle(Color.amber)
+                        }
+                    } footer: {
+                        Text("카메라 화면의 안내 말풍선을 처음부터 다시 보여 줘요.")
                     }
 
                     Section {

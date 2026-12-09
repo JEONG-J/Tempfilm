@@ -78,6 +78,40 @@ enum FilmRenderer {
         case .monoTriX:
             image = colorControls(image, saturation: 0, contrast: 1.35, brightness: -0.02)
             image = vignette(grain(image, amount: 0.30, scale: 1.8), intensity: 0.9)
+        case .goldenHour:
+            image = matrix(image, r: 1.16, g: 0.98, b: 0.72, bias: (0.04, 0.01, 0))
+            image = colorControls(image, saturation: 1.22, contrast: 1.06)
+            image = highlights(image, 0.8)
+            image = vignette(grain(image, amount: 0.12, scale: 1.0), intensity: 0.9)
+        case .summerFade:
+            image = matrix(image, r: 0.98, g: 1.02, b: 0.94, bias: (0.07, 0.075, 0.06))
+            image = colorControls(image, saturation: 0.82, contrast: 0.84, brightness: 0.02)
+            image = vignette(grain(image, amount: 0.10, scale: 1.0), intensity: 0.3)
+        case .cloudyMatte:
+            image = matrix(image, r: 1.0, g: 0.99, b: 0.96, bias: (0.05, 0.048, 0.045))
+            image = colorControls(image, saturation: 0.78, contrast: 0.9)
+            image = vignette(grain(image, amount: 0.14, scale: 1.1), intensity: 0.5)
+        case .snowBlue:
+            image = matrix(image, r: 0.92, g: 1.0, b: 1.1, bias: (0.02, 0.04, 0.08))
+            image = colorControls(image, saturation: 0.86, contrast: 0.96, brightness: 0.05)
+            image = highlights(image, 0.85)
+            image = vignette(grain(image, amount: 0.08, scale: 1.0), intensity: 0.3)
+        case .monoSoft:
+            image = colorControls(image, saturation: 0, contrast: 0.92, brightness: 0.02)
+            image = matrix(image, r: 1, g: 1, b: 1, bias: (0.04, 0.04, 0.045))
+            image = vignette(grain(image, amount: 0.16, scale: 1.0), intensity: 0.5)
+        case .neonTeal:
+            image = matrix(image, r: 1.08, g: 0.92, b: 1.06, bias: (-0.02, 0.045, 0.07))
+            image = bloom(image, radius: 10, intensity: 0.5)
+            image = colorControls(image, saturation: 1.25, contrast: 1.12)
+            image = vignette(grain(image, amount: 0.22, scale: 1.5), intensity: 0.9)
+        case .sodiumLamp:
+            image = matrix(image, r: 1.12, g: 1.0, b: 0.70, bias: (0.02, 0.015, -0.02))
+            image = colorControls(image, saturation: 0.9, contrast: 1.15, brightness: -0.03)
+            image = vignette(grain(image, amount: 0.22, scale: 1.4), intensity: 1.1)
+        case .monoNight:
+            image = colorControls(image, saturation: 0, contrast: 1.5, brightness: -0.05)
+            image = vignette(grain(image, amount: 0.38, scale: 2.2), intensity: 1.2)
         }
         return image.cropped(to: source.extent)
     }
@@ -314,6 +348,18 @@ enum FilmRenderer {
             .cropped(to: image.extent)
         return noise.applyingFilter(
             "CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: image]
+        )
+    }
+
+    private static func highlights(_ image: CIImage, _ amount: CGFloat) -> CIImage {
+        image.applyingFilter(
+            "CIHighlightShadowAdjust", parameters: ["inputHighlightAmount": amount]
+        )
+    }
+
+    private static func bloom(_ image: CIImage, radius: CGFloat, intensity: CGFloat) -> CIImage {
+        image.applyingFilter(
+            "CIBloom", parameters: [kCIInputRadiusKey: radius, kCIInputIntensityKey: intensity]
         )
     }
 

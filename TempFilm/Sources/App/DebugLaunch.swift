@@ -13,6 +13,7 @@ import SwiftData
 /// 디버그 실행 인자. 시뮬레이터 캡처용.
 /// `-tab camera|darkroom|lab` `-seedSampleShots` `-denyWeather` `-showResult` `-showDetail`
 /// `-showSwapSheet` `-showSettings` `-scrollToBottom`
+/// `-weatherMood clear|rain|cloudy|snow|night`
 enum DebugLaunch {
     struct Result {
         var tab: AppTab?
@@ -26,6 +27,19 @@ enum DebugLaunch {
 
     static var deniesWeather: Bool { arguments.contains("-denyWeather") }
     static var seedsSampleShots: Bool { arguments.contains("-seedSampleShots") }
+
+    /// `-weatherMood` 값. 없거나 모르는 값이면 clear.
+    static var weatherMood: WeatherMood {
+        guard let index = arguments.firstIndex(of: "-weatherMood"), index + 1 < arguments.count
+        else { return .clear }
+        return switch arguments[index + 1] {
+        case "rain": .rain
+        case "cloudy": .cloudy
+        case "snow": .snow
+        case "night": .night
+        default: .clear
+        }
+    }
 
     // MARK: - Function
 

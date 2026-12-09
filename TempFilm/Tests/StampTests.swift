@@ -55,11 +55,10 @@ struct StampTests {
         #expect(info.moodTag == nil)
     }
 
-    @Test("제안 칩은 장착한 필름과 다르고 닫지 않은 무드에만 뜬다")
-    func suggestionChip() {
-        #expect(WeatherMood.rain.chipPreset(current: .warmDaylight, dismissed: []) == .rainyCool)
-        #expect(WeatherMood.clear.chipPreset(current: .warmDaylight, dismissed: []) == nil)
-        #expect(WeatherMood.rain.chipPreset(current: .monoTriX, dismissed: [.rain]) == nil)
-        #expect(WeatherMood.night.chipPreset(current: .monoTriX, dismissed: [.rain]) == .nightCine)
+    @Test("필름 바 추천은 장착한 필름과 다를 때만 있다")
+    func recommendation() {
+        #expect(WeatherMood.rain.recommendation(excluding: .warmDaylight) == .rainyCool)
+        #expect(WeatherMood.clear.recommendation(excluding: .warmDaylight) == nil)
+        #expect(WeatherMood.night.recommendation(excluding: .monoTriX) == .nightCine)
     }
 }
