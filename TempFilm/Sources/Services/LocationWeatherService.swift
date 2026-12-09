@@ -124,15 +124,55 @@ struct LiveWeatherSource: WeatherSource {
         }
     }
 
-    /// 동(sub-locality). 없으면 시·구 이름.
+    /// 동(sub-locality). 없으면 구 이름, 그것도 없으면 시 이름.
     private func neighborhood(of location: CLLocation) async -> String? {
-        guard
-            let request = MKReverseGeocodingRequest(location: location),
-            let item = try? await request.mapItems.first
-        else { return nil }
-        // shortcut: MKAddressRepresentations 에 동 단위가 없어 deprecated placemark 로 읽는다.
-        // MapKit 이 동 단위 필드를 주면 바꾼다.
-        return item.placemark.subLocality ?? item.addressRepresentations?.cityName
+        // shortcut: SDK 에 동 단위 필드가 없다. 도로명 주소만 오는 지점은 약 60m 옮겨 다시 묻고
+        // shortAddress 에서 동을 뽑는다. 행정 경계 근처는 이웃 동이 나올 수 있다.
+        // 끝내 동이 없으면 처음 받은 응답의 구, 그것도 없으면 cityName 순으로 떨어진다.
+        // MapKit 이 동 필드를 주면 바꾼다.
+        let step = 0.0006
+        let offsets = [(0.0, 0.0), (step, 0), (-step, 0), (0, step), (0, -step)]
+        var gu: String?
+        var city: String?
+        for (dLat, dLon) in offsets {
+            let point = CLLocation(
+                latitude: location.coordinate.latitude + dLat,
+                longitude: location.coordinate.longitude + dLon
+            )
+            guard
+                let request = MKReverseGeocodingRequest(location: point),
+                let item = try? await request.mapItems.first
+            else { continue }
+            let address = [item.address?.shortAddress ?? ""]
+            if let dong = Self.dongName(in: address) { return dong }
+            if gu == nil { gu = Self.guName(in: address) }
+            if city == nil { city = item.addressRepresentations?.cityName }
+        }
+        return gu ?? city
+    }
+
+    /// 주소 문자열들에서 처음 나오는 구 이름. 없으면 nil. 영문("Seocho-gu")은 해당 없다.
+    static func guName(in addresses: [String]) -> String? {
+        for address in addresses {
+            let token = address.split(whereSeparator: { $0 == " " || $0 == "," })
+                .first { $0.count > 1 && $0.last == "구" }
+            if let token { return String(token) }
+        }
+        return nil
+    }
+
+    /// 주소 문자열들에서 처음 나오는 동·읍·면 이름. 없으면 nil. ("성수동2가" 처럼 가 붙은 동 포함)
+    static func dongName(in addresses: [String]) -> String? {
+        for address in addresses {
+            for token in address.split(whereSeparator: { $0 == " " || $0 == "," }) {
+                guard token.count > 1, let last = token.last else { continue }
+                let isDong = "동읍면".contains(last)
+                let isNumberedGa = last == "가" && token.contains("동")
+                    && token.dropLast().last?.isNumber == true
+                if isDong || isNumberedGa { return String(token) }
+            }
+        }
+        return nil
     }
 }
 

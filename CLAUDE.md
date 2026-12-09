@@ -58,6 +58,8 @@ TempFilm/
 7. **식별자에 의미 없는 숫자 접미사 금지.**
 8. **커밋·PR·이슈에 AI 작성 흔적(attribution) 절대 금지.**
 9. **작업 브랜치명은 `{타입}/{이슈번호}`** (원격 저장소 연결 후) — 상세: `docs/claude/git-workflow.md`
+10. **deprecated 경고는 0개로 유지한다** — Debug 빌드는 `-Werror DeprecatedDeclaration` 으로 deprecated 사용을 에러로 막는다.
+    새로 걸리면 경고 억제로 숨기지 말고 SDK 헤더로 대체 API 를 확인해 그 자리에서 바꾼다. 상세: `docs/claude/build-and-modules.md`
 
 ## 코딩 스타일 (요약)
 

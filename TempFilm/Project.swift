@@ -48,7 +48,10 @@ let project = Project(
             buildableFolders: ["Sources", "Resources"],
             entitlements: .file(path: "TempFilm.entitlements"),
             settings: .settings(configurations: [
-                .debug(name: .debug),
+                // 개발 중 deprecated API 사용을 에러로 막는다. Release 에는 넣지 않는다.
+                .debug(name: .debug, settings: [
+                    "OTHER_SWIFT_FLAGS": "$(inherited) -Werror DeprecatedDeclaration",
+                ]),
                 // 시뮬레이터용 가짜 카메라 장면은 디버그 빌드에만 넣는다.
                 .release(name: .release, settings: [
                     "EXCLUDED_SOURCE_FILE_NAMES": "MockScene-*.jpg",

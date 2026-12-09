@@ -16,6 +16,18 @@
 `TempFilm/Makefile` — `bootstrap` · `generate` · `open` · `build` · `test` · `clean`.
 `make test` 는 `TempFilm iPhone 17` 시뮬레이터가 없으면 만든다(`SIMULATOR=` 로 바꿀 수 있다).
 
+## deprecated 가드
+
+- `Project.swift` 의 Debug 설정 `OTHER_SWIFT_FLAGS = $(inherited) -Werror DeprecatedDeclaration` 이
+  deprecated API 사용을 **Debug 빌드 에러**로 만든다. Release·다른 경고는 그대로다.
+- 걸렸을 때: 메시지의 "Use …" 를 읽고 SDK 헤더로 확인한다
+  (`xcrun --sdk iphonesimulator --show-sdk-path` 아래 `Headers` 에서 `API_DEPRECATED` 검색).
+  `@available`·플래그로 경고를 숨기지 않는다. 대체 API 에 필요한 필드가 없으면 가장 가까운 대안을 고르고
+  `shortcut:` 주석에 한계를 적는다.
+- 고친 뒤 클린 빌드로 `warning:` 가 없는지 확인한다.
+- 사례(`MKMapItem.placemark` → `shortAddress` 파싱 + 좌표 재요청 + 구 이름 폴백, 경계 오차 한계)와 일반 절차:
+  SecondBrain `20_Notes/tech/Apple SDK deprecated 경고 대응과 빌드 가드.md`
+
 ## 서명
 
 - 시뮬레이터 빌드는 팀 없이 된다(`DEVELOPMENT_TEAM` 기본값 빈 문자열).
