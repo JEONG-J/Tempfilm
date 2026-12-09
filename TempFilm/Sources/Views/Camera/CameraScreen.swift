@@ -36,6 +36,7 @@ struct CameraScreen: View {
     /// 디스크 저장에 실패한 컷. 버리지 않고 다시 시도할 수 있게 들고 있는다.
     @State private var unsavedCut: (image: CGImage, info: CutInfo)?
     @State private var errorMessage: String?
+    @ReducedMotion private var reducesMotion
 
     private static var latestDescriptor: FetchDescriptor<Shot> {
         var descriptor = FetchDescriptor<Shot>(
@@ -44,6 +45,9 @@ struct CameraScreen: View {
         descriptor.fetchLimit = 1
         return descriptor
     }
+
+    /// 그날 기온 빛. 날씨를 모르면 amber.
+    private var glow: Color { .thermal(weather.snapshot?.temperatureC) }
 
     private var currentInfo: CutInfo {
         CutInfo(preset: preset, frame: frame, weather: weather.snapshot, moodTag: moodTag)
@@ -61,7 +65,10 @@ struct CameraScreen: View {
         .padding(.horizontal, 18)
         .padding(.top, Spacing.s)
         .padding(.bottom, isCompact ? Spacing.xs : Spacing.s)
-        .background(Color.ink.ignoresSafeArea())
+        .background {
+            CameraAmbience(glow: glow, haloOpacity: haloOpacity, reducesMotion: reducesMotion)
+                .ignoresSafeArea()
+        }
         .onGeometryChange(for: Bool.self) { $0.size.height < 560 } action: { isCompact = $0 }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -75,6 +82,7 @@ struct CameraScreen: View {
         .task { await camera.start() }
         .onDisappear { Task { await camera.stop() } }
         .sensoryFeedback(.impact(weight: .heavy), trigger: shutterCount)
+        .sensoryFeedback(.error, trigger: errorMessage) { _, message in message != nil }
         .alert(
             "컷을 남기지 못했어요",
             isPresented: Binding(
@@ -103,18 +111,18 @@ struct CameraScreen: View {
                 FilmPreviewView(frames: camera.frames, preset: preset)
             }
         }
+        // 빛샘은 컨트롤 아래에 깔아야 지나가는 동안에도 컨트롤 글자 대비가 남는다.
         .overlay {
-            Color.black
-                .keyframeAnimator(initialValue: 0.0, trigger: shutterCount) { content, value in
-                    content.opacity(value)
-                } keyframes: { _ in
-                    CubicKeyframe(1, duration: 0.04)
-                    CubicKeyframe(0, duration: 0.2)
-                }
-                .allowsHitTesting(false)
+            ShutterLeak(trigger: shutterCount, glow: glow, reducesMotion: reducesMotion)
         }
         .overlay { viewfinderControls }
         .clipShape(.rect(cornerRadius: Radius.card))
+        // 그림자를 프리뷰(MTKView)에 직접 걸면 매 프레임 오프스크린 렌더링이 생겨 정적 판에 건다.
+        .background {
+            RoundedRectangle(cornerRadius: Radius.card)
+                .fill(Color.ink)
+                .shadow(color: glow.opacity(0.3), radius: isCompact ? 20 : 28)
+        }
         .aspectRatio(ratio.value, contentMode: .fit)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewfinderWidth = $0 }
         .animation(.snappy, value: ratio)
@@ -239,10 +247,9 @@ struct CameraScreen: View {
         let hero = Text(info.stampHero ?? "")
             .font(info.hasTemperature
                   ? .stamp(15, weight: .semibold) : .system(size: 14, weight: .semibold))
+            .temperatureReading(info.hasTemperature ? info.temperatureC : nil)
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Circle()
-                .fill(Color.amber)
-                .frame(width: 5, height: 5)
+            RecordingLED(reducesMotion: reducesMotion)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
@@ -273,7 +280,9 @@ struct CameraScreen: View {
             HStack {
                 latestSlot(size: slot)
                 Spacer()
-                ShutterButton(size: shutter) { Task { await shoot() } }
+                ShutterButton(size: shutter, isDeveloping: camera.isDeveloping) {
+                    Task { await shoot() }
+                }
                     .disabled(camera.status != .running || camera.isDeveloping)
                 Spacer()
                 Button {
@@ -322,6 +331,15 @@ struct CameraScreen: View {
         .accessibilityLabel("최근 컷, 현상소로 가기")
     }
 
+    /// §7: 날씨를 읽는 중엔 약하게, 못 쓰면 조금 덜 약하게 깐다.
+    private var haloOpacity: Double {
+        switch weather.state {
+        case .ready: 0.22
+        case .loading: 0.12
+        case .denied, .failed: 0.16
+        }
+    }
+
     // MARK: - Function
 
     private func shoot() async {
@@ -348,6 +366,129 @@ struct CameraScreen: View {
             developedShot = shot
         } catch {
             errorMessage = "기기 저장 공간을 확인한 뒤 다시 시도해 주세요."
+        }
+    }
+}
+
+/// 카메라 배경: 잉크 위 halo(그날 기온 빛)와 우상단 빛샘. 뷰파인더 뒤에만 깔려 사진을 가리지 않는다.
+private struct CameraAmbience: View {
+    let glow: Color
+    let haloOpacity: Double
+    let reducesMotion: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack {
+                TimelineView(.animation(minimumInterval: 1 / 15, paused: reducesMotion)) {
+                    let time = $0.date.timeIntervalSinceReferenceDate
+                    RadialGradient(
+                        stops: [
+                            .init(color: glow.opacity(haloOpacity), location: 0),
+                            .init(color: glow.opacity(haloOpacity * 0.08 / 0.22), location: 0.45),
+                            .init(color: .clear, location: 1),
+                        ],
+                        center: UnitPoint(x: 0.5, y: 0.72),
+                        startRadius: 0, endRadius: width * 0.75
+                    )
+                    .opacity(reducesMotion
+                             ? 1 : 0.925 + 0.075 * sin(2 * .pi * time / Motion.ambientPeriod))
+                }
+                RadialGradient(
+                    stops: [
+                        .init(color: Color.leakCore.opacity(0.16), location: 0),
+                        .init(color: glow.opacity(0.06), location: 0.5),
+                        .init(color: .clear, location: 1),
+                    ],
+                    center: UnitPoint(x: 1.1, y: -0.05),
+                    startRadius: 0, endRadius: width * 0.8
+                )
+            }
+            .animation(reducesMotion ? Motion.reduced : .easeInOut(duration: 0.8), value: glow)
+        }
+        .background(Color.ink)
+        .allowsHitTesting(false)
+    }
+}
+
+/// 셔터 순간(S1-a): 검정 0.04s 뒤 빛샘이 우상단에서 가운데로 쓸고 지나간다.
+/// 동작 줄이기면 검정만 0.2s 에 걷힌다.
+private struct ShutterLeak: View {
+    let trigger: Int
+    let glow: Color
+    let reducesMotion: Bool
+
+    private struct Frame {
+        var black = 0.0
+        var leak = 0.0
+        var centerX = 1.05
+        var centerY = -0.05
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let radius = max(proxy.size.width, proxy.size.height) * 0.9
+            KeyframeAnimator(initialValue: Frame(), trigger: trigger) { frame in
+                ZStack {
+                    RadialGradient(
+                        stops: [
+                            .init(color: Color.leakCore.opacity(0.7), location: 0),
+                            .init(color: glow.opacity(0.45), location: 0.35),
+                            .init(color: Color.safelight.opacity(0.18), location: 0.7),
+                            .init(color: .clear, location: 1),
+                        ],
+                        center: UnitPoint(x: frame.centerX, y: frame.centerY),
+                        startRadius: 0, endRadius: radius
+                    )
+                    .blendMode(.screen)
+                    .opacity(frame.leak)
+                    Color.black.opacity(frame.black)
+                }
+            } keyframes: { _ in
+                let rise = 0.12
+                let fall = Motion.leak - rise
+                KeyframeTrack(\.black) {
+                    CubicKeyframe(1, duration: 0.04)
+                    CubicKeyframe(0, duration: reducesMotion ? 0.2 : rise)
+                }
+                KeyframeTrack(\.leak) {
+                    LinearKeyframe(0, duration: 0.04)
+                    LinearKeyframe(reducesMotion ? 0 : 0.9, duration: rise, timingCurve: .easeOut)
+                    LinearKeyframe(0, duration: fall, timingCurve: .easeIn)
+                }
+                KeyframeTrack(\.centerX) {
+                    MoveKeyframe(1.05)
+                    LinearKeyframe(1.05, duration: 0.04)
+                    LinearKeyframe(0.6, duration: Motion.leak)
+                }
+                KeyframeTrack(\.centerY) {
+                    MoveKeyframe(-0.05)
+                    LinearKeyframe(-0.05, duration: 0.04)
+                    LinearKeyframe(0.35, duration: Motion.leak)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 각인 미리보기 앞 기록 LED. 동작 줄이기면 켜진 채로 멈춘다.
+private struct RecordingLED: View {
+    let reducesMotion: Bool
+
+    var body: some View {
+        let dot = Circle()
+            .fill(Color.amber)
+            .frame(width: 5, height: 5)
+        if reducesMotion {
+            dot
+        } else {
+            dot.phaseAnimator([1.0, 0.45]) { content, opacity in
+                content.opacity(opacity)
+            } animation: { _ in
+                .easeInOut(duration: 1.6)
+            }
         }
     }
 }

@@ -148,10 +148,13 @@ enum FilmRenderer {
         let width = CGFloat(photo.width)
         let height = CGFloat(photo.height)
         let unit = width / 100
+        let photoRect = Self.photoRect(
+            photoSize: CGSize(width: width, height: height), style: style
+        )
 
         switch style {
         case .polaroid:
-            let margin = unit * 6
+            let margin = photoRect.minX
             let textWidth = width
             let ink = UIColor(Color.paperInk)
             let stamp = StampBlock(
@@ -172,7 +175,6 @@ enum FilmRenderer {
             return render(size) { context in
                 UIColor(Color.paper).setFill()
                 context.fill(CGRect(origin: .zero, size: size))
-                let photoRect = CGRect(x: margin, y: margin, width: width, height: height)
                 draw(photo, in: photoRect, context)
                 var y = margin + height + (band - stamp.size.height - memoHeight) / 2
                 if let memoText {
@@ -185,8 +187,8 @@ enum FilmRenderer {
                 stamp.draw(at: CGPoint(x: margin, y: y))
             }
         case .film35:
-            let side = unit * 4.5
-            let perforationBand = unit * 9
+            let side = photoRect.minX
+            let perforationBand = photoRect.minY
             let amber = UIColor(Color.amber)
             let stamp = StampBlock(
                 info, unit: unit, heroScale: 11, color: amber,
@@ -197,8 +199,7 @@ enum FilmRenderer {
             return render(size) { context in
                 UIColor(Color.ink).setFill()
                 context.fill(CGRect(origin: .zero, size: size))
-                draw(photo, in: CGRect(x: side, y: perforationBand, width: width, height: height),
-                     context)
+                draw(photo, in: photoRect, context)
                 UIColor.white.withAlphaComponent(0.14).setFill()
                 let holeSize = CGSize(width: unit * 3.6, height: unit * 4.6)
                 let rows = [
@@ -232,6 +233,18 @@ enum FilmRenderer {
                                        y: height - inset - stamp.size.height))
             }
         }
+    }
+
+    /// 프레임 이미지 안 사진 자리(px, 위가 0). 띠 높이는 각인 글자마다 달라도
+    /// 사진 자리는 사진 크기와 프레임만으로 정해진다. 화면의 인화 연출이 사진에만 걸리게 쓴다.
+    static func photoRect(photoSize: CGSize, style: FrameStyle) -> CGRect {
+        let unit = photoSize.width / 100
+        let origin = switch style {
+        case .polaroid: CGPoint(x: unit * 6, y: unit * 6)
+        case .film35: CGPoint(x: unit * 4.5, y: unit * 9)
+        case .none: CGPoint.zero
+        }
+        return CGRect(origin: origin, size: photoSize)
     }
 
     /// 내보내기용 JPEG. 스토리·피드는 잉크 배경 캔버스 가운데에 프레임 이미지를 맞춘다.

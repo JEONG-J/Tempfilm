@@ -85,6 +85,7 @@ struct DarkroomScreen: View {
             guard let item else { return }
             Task { await importPhoto(item) }
         }
+        .sensoryFeedback(.error, trigger: importError) { _, error in error != nil }
         .alert(
             "가져오지 못했어요",
             isPresented: Binding(
@@ -149,7 +150,7 @@ struct DarkroomScreen: View {
                     .foregroundStyle(Color.paper)
                     .padding(.vertical, 4)
                     .padding(.horizontal, 10)
-                    .glassEffect(.regular, in: .capsule)
+                    .background(Color.surfaceCellOnMesh, in: .capsule)
             }
             .accessibilityElement(children: .combine)
 
@@ -168,7 +169,11 @@ struct DarkroomScreen: View {
                     ForEach(shots) { cutLink($0) }
                 }
                 .padding(Spacing.m)
-                .glassEffect(.regular, in: .rect(cornerRadius: Radius.card))
+                .background(Color.surfaceSheet, in: .rect(cornerRadius: Radius.card))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.card)
+                        .strokeBorder(Color.hairline, lineWidth: 1)
+                }
             }
         }
     }

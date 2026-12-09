@@ -19,6 +19,7 @@ struct BottomAccessory: View {
     @AppStorage(StorageKey.preset) private var preset = FilmPreset.warmDaylight
     @AppStorage(StorageKey.moodTag) private var moodTag = MoodTag.sunny
     @Query private var todayShots: [Shot]
+    @ReducedMotion private var reducesMotion
 
     init(onTap: @escaping () -> Void) {
         self.onTap = onTap
@@ -44,11 +45,17 @@ struct BottomAccessory: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.amber)
                     .frame(width: 26, height: 26)
-                    .background(Color.amber.opacity(0.18), in: .circle)
+                    .background {
+                        if camera.isDeveloping {
+                            Safelight(reducesMotion: reducesMotion)
+                        } else {
+                            Circle().fill(Color.amber.opacity(0.18))
+                        }
+                    }
                 if camera.isDeveloping {
                     Text("현상 중…")
                         .font(.footnote.weight(.semibold))
-                    DevelopingBar()
+                    DevelopingBar(reducesMotion: reducesMotion)
                     Spacer(minLength: 0)
                 } else {
                     ViewThatFits(in: .horizontal) {
@@ -82,7 +89,9 @@ struct BottomAccessory: View {
 }
 
 /// 현상 중 진행 표시(56×4). 진행률을 알 수 없어 앞뒤로 오간다.
+/// 동작 줄이기면 40% 채운 채로 멈춘다.
 private struct DevelopingBar: View {
+    let reducesMotion: Bool
     @State private var isAtEnd = false
 
     var body: some View {
@@ -92,11 +101,31 @@ private struct DevelopingBar: View {
             .overlay(alignment: isAtEnd ? .trailing : .leading) {
                 Capsule()
                     .fill(Color.amber)
-                    .frame(width: 22, height: 4)
+                    .frame(width: 56 * 0.4, height: 4)
             }
             .onAppear {
+                guard !reducesMotion else { return }
                 withAnimation(.easeInOut(duration: 0.6).repeatForever()) { isAtEnd = true }
             }
             .accessibilityHidden(true)
+    }
+}
+
+/// 현상 중 아이콘 원: 암실 세이프라이트처럼 맥동한다. 동작 줄이기면 중간 밝기로 멈춘다.
+private struct Safelight: View {
+    let reducesMotion: Bool
+
+    var body: some View {
+        if reducesMotion {
+            Circle().fill(Color.safelight.opacity(0.25))
+        } else {
+            Circle()
+                .fill(Color.safelight)
+                .phaseAnimator([0.35, 0.15]) { content, opacity in
+                    content.opacity(opacity)
+                } animation: { _ in
+                    .easeInOut(duration: 1.2)
+                }
+        }
     }
 }

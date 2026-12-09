@@ -19,6 +19,7 @@ struct CutDetailScreen: View {
     @State private var isDeleteConfirming = false
     @State private var isSaving = false
     @State private var alertMessage: (title: String, message: String)?
+    @State private var saveFeedback: SensoryFeedback?
 
     private var title: String {
         let day = CutInfo.dayTitle(shot.createdAt)
@@ -38,7 +39,8 @@ struct CutDetailScreen: View {
                     .animation(.snappy, value: shot.frame)
 
                 GlassSegmentedPicker(
-                    options: FrameStyle.allCases, selection: $shot.frame, title: \.label
+                    options: FrameStyle.allCases, selection: $shot.frame, title: \.label,
+                    trackFill: .glassTintInk
                 )
 
                 memoField
@@ -66,6 +68,7 @@ struct CutDetailScreen: View {
                 }
             }
         }
+        .sensoryFeedback(trigger: saveFeedback) { _, feedback in feedback }
         .confirmationDialog(
             "이 컷을 지울까요?", isPresented: $isDeleteConfirming, titleVisibility: .visible
         ) {
@@ -76,7 +79,13 @@ struct CutDetailScreen: View {
         .alert(
             alertMessage?.title ?? "",
             isPresented: Binding(
-                get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } }
+                get: { alertMessage != nil },
+                set: {
+                    if !$0 {
+                        alertMessage = nil
+                        saveFeedback = nil
+                    }
+                }
             )
         ) {
             Button("확인", role: .cancel) {}
@@ -96,7 +105,7 @@ struct CutDetailScreen: View {
         }
         .padding(.vertical, 13)
         .padding(.horizontal, Spacing.l)
-        .glassEffect(.regular, in: .rect(cornerRadius: Radius.field))
+        .glassEffect(.regular.tint(.glassTintInk), in: .rect(cornerRadius: Radius.field))
     }
 
     private var shareRow: some View {
@@ -150,10 +159,13 @@ struct CutDetailScreen: View {
             )
             try await PhotoLibrary.save(data)
             alertMessage = ("사진 앱에 저장했어요", "\(shot.frame.label) 프레임으로 저장했어요.")
+            saveFeedback = .success
         } catch PhotoLibrary.SaveError.denied {
             alertMessage = ("사진 앱에 저장하지 못했어요", "설정 앱에서 사진 추가를 허용해 주세요.")
+            saveFeedback = .error
         } catch {
             alertMessage = ("사진 앱에 저장하지 못했어요", "잠시 뒤 다시 시도해 주세요.")
+            saveFeedback = .error
         }
     }
 

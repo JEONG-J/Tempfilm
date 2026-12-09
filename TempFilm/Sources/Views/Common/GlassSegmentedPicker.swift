@@ -15,6 +15,8 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
     @Binding var selection: Value
     let title: (Value) -> String
     var height: CGFloat = 36
+    /// 밝은 메시 위에서는 `glassTintInk` 로 바꿔 비선택 라벨 대비를 지킨다.
+    var trackFill = Color.glassFill
 
     @Namespace private var namespace
 
@@ -28,7 +30,7 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
                 }
             }
             .padding(4)
-            .background(Color.glassFill, in: .capsule)
+            .background(trackFill, in: .capsule)
         }
         .sensoryFeedback(.selection, trigger: selection)
     }

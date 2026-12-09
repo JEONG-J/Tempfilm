@@ -52,7 +52,7 @@ struct FilmSwapSheet: View {
                                 CutView(fileURL: shot.fileURL, maxPixel: 200)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 72)
-                                    .clipShape(.rect(cornerRadius: 8))
+                                    .clipShape(.rect(cornerRadius: Radius.photo))
                                     .accessibilityHidden(true)
                             }
                             ForEach(recentShots.count..<4, id: \.self) { _ in
@@ -82,7 +82,7 @@ struct FilmSwapSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(Color.surfaceSheet)
-        .sensoryFeedback(.selection, trigger: preset)
+        .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: preset)
     }
 
     private var weatherSummary: some View {
@@ -94,7 +94,7 @@ struct FilmSwapSheet: View {
                     .frame(width: 40, height: 40)
                     .background(Color.amber.opacity(0.18), in: .circle)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(summaryTitle)
+                    summaryTitle
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Color.paper)
                     if let snapshot = weather.snapshot {
@@ -142,18 +142,39 @@ struct FilmSwapSheet: View {
         )
     }
 
-    private var summaryTitle: String {
+    @ViewBuilder
+    private var summaryTitle: some View {
         switch weather.state {
         case .ready(let snapshot):
-            [
-                snapshot.neighborhood,
-                CutInfo.temperatureText(snapshot.temperatureC),
-                snapshot.condition.label
-            ]
-                .compactMap(\.self).joined(separator: " · ")
-        case .loading: "날씨 읽는 중"
-        case .denied: "위치 꺼짐 · \(moodTag.label)"
-        case .failed: "날씨 없음 · \(moodTag.label)"
+            summaryReading(snapshot)
+        case .loading: Text("날씨 읽는 중")
+        case .denied: Text("위치 꺼짐 · \(moodTag.label)")
+        case .failed: Text("날씨 없음 · \(moodTag.label)")
+        }
+    }
+
+    /// "창천동 · 12°C · 맑음". 기온만 amber 각인 글꼴로 롤·헐레이션을 건다.
+    /// 한 줄에 안 들어가면 동네를 윗줄로 올린다.
+    private func summaryReading(_ snapshot: WeatherSnapshot) -> some View {
+        let temperature = Text(CutInfo.temperatureText(snapshot.temperatureC))
+            .font(.stamp(16, weight: .semibold))
+            .foregroundStyle(Color.amber)
+            .temperatureReading(snapshot.temperatureC)
+        let condition = Text(" · \(snapshot.condition.label)")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                if let neighborhood = snapshot.neighborhood { Text("\(neighborhood) · ") }
+                temperature
+                condition
+            }
+            .fixedSize()
+            VStack(alignment: .leading, spacing: 0) {
+                if let neighborhood = snapshot.neighborhood { Text(neighborhood) }
+                HStack(spacing: 0) {
+                    temperature
+                    condition
+                }
+            }
         }
     }
 

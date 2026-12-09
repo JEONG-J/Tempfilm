@@ -23,7 +23,7 @@ struct WeatherBadge: View {
         switch weather.state {
         case .ready(let snapshot):
             Button(action: openSettings) {
-                label(symbol: snapshot.symbol, text: badgeText(snapshot))
+                reading(snapshot)
             }
             .accessibilityHint("설정에서 위치·날씨를 확인해요")
         case .loading:
@@ -60,11 +60,27 @@ struct WeatherBadge: View {
         return "\(reason)\n스탬프에 남길 무드를 골라 주세요"
     }
 
-    /// "창천동 · 12°C 맑음"
-    private func badgeText(_ snapshot: WeatherSnapshot) -> String {
-        let temperature = CutInfo.temperatureText(snapshot.temperatureC)
-        let reading = "\(temperature) \(snapshot.condition.label)"
-        return snapshot.neighborhood.map { "\($0) · \(reading)" } ?? reading
+    /// "창천동 · 12°C 맑음". 기온만 따로 떼어 롤·헐레이션을 건다.
+    private func reading(_ snapshot: WeatherSnapshot) -> some View {
+        HStack(spacing: 0) {
+            Image(systemName: snapshot.symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.amber)
+                .padding(.trailing, 6)
+            Group {
+                if let neighborhood = snapshot.neighborhood {
+                    Text("\(neighborhood) · ")
+                }
+                Text(CutInfo.temperatureText(snapshot.temperatureC))
+                    .temperatureReading(snapshot.temperatureC)
+                Text(" \(snapshot.condition.label)")
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.paper)
+            .fixedSize()
+        }
+        .padding(.horizontal, 6)
+        .accessibilityElement(children: .combine)
     }
 
     private func label(symbol: String, text: String) -> some View {

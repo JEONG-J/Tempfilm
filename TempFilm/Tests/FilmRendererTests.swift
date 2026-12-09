@@ -87,7 +87,39 @@ struct FilmRendererTests {
         #expect(Self.averageLevel(center) > 0.08)
     }
 
+    @Test("사진 자리는 프레임 이미지에서 사진이 그려진 곳과 맞는다", arguments: [
+        FrameStyle.polaroid, .film35, .none,
+    ])
+    func photoRectMatchesDrawnPhoto(style: FrameStyle) throws {
+        let photo = Self.greyPhoto(width: 600, height: 800)
+        let framed = FilmRenderer.framed(photo, info: Self.info(style), style: style)
+        let rect = FilmRenderer.photoRect(photoSize: CGSize(width: 600, height: 800), style: style)
+
+        let photoLevel = Self.averageLevel(photo)
+        let inside = try #require(framed.cropping(to: rect.insetBy(dx: 4, dy: 4)))
+        #expect(abs(Self.averageLevel(inside) - photoLevel) < 0.05)
+        let topEdge = CGRect(x: rect.minX + 4, y: rect.minY + 1, width: rect.width - 8, height: 3)
+        let edge = try #require(framed.cropping(to: topEdge))
+        #expect(abs(Self.averageLevel(edge) - photoLevel) < 0.05)
+        if rect.minY >= 4 {
+            let margin = CGRect(x: rect.minX, y: rect.minY - 4, width: rect.width, height: 3)
+            let outside = try #require(framed.cropping(to: margin))
+            #expect(abs(Self.averageLevel(outside) - photoLevel) > 0.3)
+        }
+    }
+
     // MARK: - Function
+
+    private static func greyPhoto(width: Int, height: Int) -> CGImage {
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        context.setFillColor(CGColor(gray: 0.5, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()!
+    }
 
     /// 8비트 RGBA 이미지의 평균 밝기(0...1)
     private static func averageLevel(_ image: CGImage) -> Double {

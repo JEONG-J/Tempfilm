@@ -37,7 +37,7 @@ struct FilmLabScreen: View {
         .debugScrollAnchor()
         .background { MeshBackground(mood: mood) }
         .navigationTitle("필름 랩")
-        .sensoryFeedback(.selection, trigger: preset)
+        .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: preset)
     }
 
     private func presetRow(_ item: FilmPreset) -> some View {
@@ -65,7 +65,7 @@ struct FilmLabScreen: View {
         }
         .padding(6)
         .padding(.trailing, 6)
-        .background(Color.surfaceCell, in: .rect(cornerRadius: Radius.cell))
+        .background(Color.surfaceCellOnMesh, in: .rect(cornerRadius: Radius.cell))
         .overlay {
             if isEquipped {
                 RoundedRectangle(cornerRadius: Radius.cell)
@@ -95,7 +95,7 @@ struct FilmLabScreen: View {
                     .foregroundStyle(Color.paper)
                 Text("위치를 쓸 수 없을 때 스탬프에 들어가요")
                     .font(.caption)
-                    .foregroundStyle(Color.textTertiary)
+                    .foregroundStyle(Color.textSecondary)
             }
             LazyVGrid(
                 columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s), count: 3),
@@ -105,7 +105,7 @@ struct FilmLabScreen: View {
             }
         }
         .padding(14)
-        .background(Color.surfaceCell, in: .rect(cornerRadius: Radius.card))
+        .background(Color.surfaceCellOnMesh, in: .rect(cornerRadius: Radius.card))
     }
 
     // MARK: - Function
