@@ -65,7 +65,7 @@ struct FilmLabScreen: View {
         }
         .padding(6)
         .padding(.trailing, 6)
-        .glassEffect(.regular, in: .rect(cornerRadius: Radius.cell))
+        .background(Color.surfaceCell, in: .rect(cornerRadius: Radius.cell))
         .overlay {
             if isEquipped {
                 RoundedRectangle(cornerRadius: Radius.cell)
@@ -105,7 +105,7 @@ struct FilmLabScreen: View {
             }
         }
         .padding(14)
-        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card))
+        .background(Color.surfaceCell, in: .rect(cornerRadius: Radius.card))
     }
 
     // MARK: - Function
@@ -143,6 +143,7 @@ struct FilmLabScreen: View {
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, minHeight: 32)
             .background(isSelected ? Color.amber.opacity(0.15) : .glassFill, in: .capsule)
+            .contentShape(.rect.inset(by: -6))
             .overlay {
                 if isSelected { Capsule().strokeBorder(Color.amber, lineWidth: 1) }
             }

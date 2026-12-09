@@ -148,6 +148,7 @@ struct CameraScreen: View {
                             .foregroundStyle(camera.isFlashOn ? Color.amber : .paper)
                             .contentTransition(.symbolEffect(.replace))
                             .frame(width: 40, height: 40)
+                            .contentShape(.rect.inset(by: -2))
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: .circle)
@@ -164,6 +165,7 @@ struct CameraScreen: View {
                             .contentTransition(.numericText())
                             .padding(.horizontal, 14)
                             .frame(height: 40)
+                            .contentShape(.rect.inset(by: -2))
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: .capsule)

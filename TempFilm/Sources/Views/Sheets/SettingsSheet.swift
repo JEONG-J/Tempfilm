@@ -38,12 +38,12 @@ struct SettingsSheet: View {
                         LabeledContent {
                             Text(locationText)
                         } label: {
-                            Label("현재 위치", systemImage: "location")
+                            infoLabel("현재 위치", symbol: "location")
                         }
                         LabeledContent {
                             Text(weatherText)
                         } label: {
-                            Label("날씨", systemImage: weather.snapshot?.symbol ?? "cloud")
+                            infoLabel("날씨", symbol: weather.snapshot?.symbol ?? "cloud")
                         }
                         Button {
                             Task {
@@ -56,6 +56,7 @@ struct SettingsSheet: View {
                                 isRefreshing ? "새로고침 중" : "지금 새로고침",
                                 systemImage: "arrow.clockwise"
                             )
+                            .foregroundStyle(Color.amber)
                         }
                         .disabled(isRefreshing)
                     }
@@ -67,11 +68,12 @@ struct SettingsSheet: View {
                         Button("설정 앱에서 권한 열기", systemImage: "gear") {
                             openURL(URL(string: UIApplication.openSettingsURLString)!)
                         }
+                        .foregroundStyle(Color.amber)
                     }
 
                     Section {
                         Toggle(isOn: $autoSave) {
-                            Label("촬영 후 자동 저장", systemImage: "square.and.arrow.down")
+                            infoLabel("촬영 후 자동 저장", symbol: "square.and.arrow.down")
                         }
                     } header: {
                         Text("저장")
@@ -115,7 +117,6 @@ struct SettingsSheet: View {
                 }
             }
         }
-        .tint(.amber)
         .task { attribution = await weather.attribution() }
     }
 
@@ -134,7 +135,7 @@ struct SettingsSheet: View {
                     .frame(height: 16)
                     .accessibilityLabel("Apple 날씨")
                 } else {
-                    Label("Apple 날씨", systemImage: "cloud.sun")
+                    infoLabel("Apple 날씨", symbol: "cloud.sun")
                 }
             }
         }
@@ -178,6 +179,15 @@ struct SettingsSheet: View {
         }
     }
 
+    /// 정보 행 라벨: 아이콘은 보조색, 글자는 기본색. 누르는 행만 amber 를 쓴다.
+    private func infoLabel(_ title: String, symbol: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(Color.textSecondary)
+        }
+    }
+
     private func permissionRow(
         _ title: String, symbol: String, status: (isGranted: Bool, label: String)
     ) -> some View {
@@ -189,7 +199,7 @@ struct SettingsSheet: View {
                 Text(status.label)
             }
         } label: {
-            Label(title, systemImage: symbol)
+            infoLabel(title, symbol: symbol)
         }
     }
 }

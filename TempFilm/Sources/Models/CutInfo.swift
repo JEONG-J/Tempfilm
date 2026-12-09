@@ -52,7 +52,7 @@ struct CutInfo: Equatable, Sendable {
 
     /// "12월 7일"
     static func dayTitle(_ date: Date) -> String {
-        date.formatted(.dateTime.month(.defaultDigits).day().locale(korean))
+        date.formatted(.dateTime.month(.wide).day().locale(korean))
     }
 
     static func temperatureText(_ celsius: Double) -> String {

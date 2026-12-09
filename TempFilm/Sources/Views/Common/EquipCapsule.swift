@@ -22,5 +22,6 @@ struct EquipCapsule: View {
         .padding(.horizontal, Spacing.m)
         .background(isEquipped ? Color.amber : .glassFillStrong, in: .capsule)
         .fixedSize()
+        .contentShape(.rect.inset(by: -7))
     }
 }

@@ -17,6 +17,7 @@ struct FilmDial: View {
     @Namespace private var namespace
     @State private var scrolledPreset: FilmPreset?
     @State private var dialWidth: CGFloat = 0
+    @State private var isUserScrolling = false
 
     private var swatchSize: CGFloat { isCompact ? 20 : 24 }
 
@@ -46,8 +47,13 @@ struct FilmDial: View {
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition(id: $scrolledPreset, anchor: .center)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { dialWidth = $0 }
+        // 사용자가 직접 끌 때만 selection 에 반영한다. 레이아웃·앵커 보정으로 바뀐 값은 무시.
+        .onScrollPhaseChange { _, phase in isUserScrolling = phase.isScrolling }
         .onChange(of: scrolledPreset) { _, preset in
-            if let preset, preset != selection { selection = preset }
+            if isUserScrolling, let preset, preset != selection { selection = preset }
+        }
+        .onChange(of: selection, initial: true) { _, preset in
+            if scrolledPreset != preset { scrolledPreset = preset }
         }
         .sensoryFeedback(.selection, trigger: selection)
     }
@@ -79,7 +85,7 @@ struct FilmDial: View {
             .padding(isSelected ? (isCompact ? 5 : 7) : 0)
             .padding(.trailing, isSelected ? (isCompact ? 5 : 7) : 0)
             .frame(minWidth: isCompact ? 30 : 38, minHeight: isCompact ? 30 : 38)
-            .contentShape(.capsule)
+            .contentShape(.rect.inset(by: isCompact ? -7 : -3))
         }
         .buttonStyle(.plain)
         .glassEffect(

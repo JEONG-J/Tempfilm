@@ -114,9 +114,10 @@ struct CutDetailScreen: View {
         } label: {
             Label("사진 앱에 저장", systemImage: "arrow.down.to.line")
                 .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 52)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
+        .controlSize(.large)
         .tint(.amber)
         .foregroundStyle(Color.ink)
         .disabled(isSaving)
@@ -134,9 +135,10 @@ struct CutDetailScreen: View {
             Label(title, systemImage: symbol)
                 .font(.headline)
                 .foregroundStyle(Color.paper)
-                .frame(maxWidth: .infinity, minHeight: 52)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.glass)
+        .controlSize(.large)
     }
 
     private func save() async {

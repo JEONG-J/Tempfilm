@@ -17,6 +17,7 @@ struct FilmSwapSheet: View {
     @AppStorage(StorageKey.preset) private var preset = FilmPreset.warmDaylight
     @AppStorage(StorageKey.moodTag) private var moodTag = MoodTag.sunny
     @Query(Self.recentDescriptor) private var recentShots: [Shot]
+    @State private var scrolledTile: FilmPreset?
 
     private static var recentDescriptor: FetchDescriptor<Shot> {
         var descriptor = FetchDescriptor<Shot>(
@@ -39,8 +40,9 @@ struct FilmSwapSheet: View {
                         ),
                         spacing: Spacing.m
                     ) {
-                        ForEach(FilmPreset.allCases) { presetTile($0) }
+                        ForEach(FilmPreset.allCases) { presetTile($0).id($0) }
                     }
+                    .scrollTargetLayout()
                     if !recentShots.isEmpty {
                         Text("최근 컷")
                             .font(.subheadline.weight(.semibold))
@@ -63,6 +65,13 @@ struct FilmSwapSheet: View {
                 .padding(.bottom, Spacing.xl)
             }
             .debugScrollAnchor()
+            .scrollPosition(id: $scrolledTile, anchor: .center)
+            .onAppear {
+                // 첫 줄은 이미 보인다. 날씨 요약이 가려지지 않도록 둘째 줄부터만 맞춘다.
+                if FilmPreset.allCases.firstIndex(of: preset).map({ $0 >= 2 }) == true {
+                    scrolledTile = preset
+                }
+            }
             .navigationTitle("필름 교체")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -72,6 +81,7 @@ struct FilmSwapSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color.surfaceSheet)
         .sensoryFeedback(.selection, trigger: preset)
     }
 

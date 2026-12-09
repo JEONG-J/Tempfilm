@@ -43,10 +43,10 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
             Text(title(option))
                 .font(.subheadline.weight(.semibold))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(isSelected ? Color.paper : .textSecondary)
+                .foregroundStyle(Color.paper)
                 .padding(.horizontal, Spacing.s)
                 .frame(maxWidth: .infinity, minHeight: height)
-                .contentShape(.capsule)
+                .contentShape(.capsule.inset(by: -4))
                 // 유리를 라벨 자신에 걸어야 글자가 유리 위에 그려진다(배경에 두면 유리가 글자를 덮는다).
                 .glassEffect(
                     isSelected ? .regular.tint(.white.opacity(0.12)).interactive() : .identity,
