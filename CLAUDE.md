@@ -38,14 +38,14 @@ TempFilm/
 │   ├── Services/   CameraEngine · LiveCameraFeed · MockCameraFeed · FilmRenderer · FilmPreviewView(Metal)
 │   │               LocationWeatherService · OpenMeteo · MockWeatherSource · PhotoLibrary · ExportedCut
 │   └── Views/
-│       ├── Camera/   CameraScreen · StampLine · ShutterButton · ResultPreview · WelcomeCard
+│       ├── Camera/   CameraScreen · StampLine · ShutterButton · ResultPreview · WelcomeCard · FocusSquare
 │       ├── Darkroom/ DarkroomScreen · CutDetailScreen
 │       ├── Lab/      FilmLabScreen
 │       ├── Sheets/   FilmSwapSheet · SettingsSheet
 │       └── Common/   DesignTokens · MeshBackground · GlassSegmentedPicker · CutView · BottomAccessory
 │                     CoachBubble · FamilyHeader
 ├── Resources/      Assets · PrivacyInfo.xcprivacy · SampleScene.jpg(필름 견본) · MockScenes/(DEBUG 전용)
-└── Tests/          AppConfiguration · Stamp · WeatherCode · FilmRenderer · FilmCatalog
+└── Tests/          AppConfiguration · Stamp · WeatherCode · FilmRenderer · FilmCatalog · CameraZoom
 ```
 
 ## 핵심 규칙 (항상 적용)
@@ -85,7 +85,9 @@ cd TempFilm && make open       # generate + Xcode 열기
 - 상세(서명·WeatherKit entitlement): `docs/claude/build-and-modules.md`
 - DEBUG 실행 인자(시뮬레이터 캡처용): `-tab camera|darkroom|lab` · `-seedSampleShots` · `-denyWeather` ·
   `-showResult` · `-showDetail` · `-showSwapSheet` · `-showSettings` ·
-  `-scrollToBottom`(스크롤 화면을 맨 아래에서 시작) · `-weatherMood clear|rain|cloudy|snow|night`(Mock 날씨 바꾸기)
+  `-scrollToBottom`(스크롤 화면을 맨 아래에서 시작) · `-weatherMood clear|rain|cloudy|snow|night`(Mock 날씨 바꾸기) ·
+  `-zoom 2`(Mock 카메라 2× 시작) · `-showFocus`(초점 사각형을 뷰파인더 중앙에 표시) ·
+  `-stampsNeighborhood NO`(동네 각인 끄기, `@AppStorage` 덮어쓰기)
 - 첫 실행 상태는 `@AppStorage` 값을 실행 인자로 덮어쓴다: `-hasStarted YES -coachStep done`(시작 카드·말풍선 없이,
   새로 깐 시뮬레이터 캡처에는 붙인다) · `-hasStarted NO`(시작 카드) · `-coachStep stamp|film`(말풍선 ①·②).
   인자로 준 값은 앱이 바꿔도 다시 인자 값으로 읽히므로 캡처용으로만 쓴다.
