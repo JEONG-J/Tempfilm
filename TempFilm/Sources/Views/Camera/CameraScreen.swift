@@ -27,11 +27,16 @@ struct CameraScreen: View {
     @AppStorage(StorageKey.moodTag) private var moodTag = MoodTag.sunny
     @AppStorage(StorageKey.hasStarted) private var hasStarted = false
     @AppStorage(StorageKey.coachStep) private var coachStep = CoachStep.stamp
+    @AppStorage(StorageKey.stampsNeighborhood) private var stampsNeighborhood = true
 
     @Query(Self.latestDescriptor) private var latestShots: [Shot]
 
     @State private var shutterCount = 0
     @State private var isCompact = false
+    @State private var focusMark: CGPoint?
+    /// 같은 자리를 다시 탭해도 초점 사각형 애니메이션을 처음부터 다시 돌린다.
+    @State private var focusTaps = 0
+    @State private var viewfinderSize = CGSize.zero
     /// 디스크 저장에 실패한 컷. 버리지 않고 다시 시도할 수 있게 들고 있는다.
     @State private var unsavedCut: (image: CGImage, info: CutInfo)?
     @State private var errorMessage: String?
@@ -59,7 +64,7 @@ struct CameraScreen: View {
             // 뷰파인더와 각인 줄은 한 덩어리로 위에 붙이고, 남는 세로는 촬영 행 위로 보낸다.
             VStack(spacing: Spacing.s) {
                 viewfinder
-                StampLine(info: currentInfo)
+                StampLine(info: currentInfo.showingNeighborhood(stampsNeighborhood))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             captureRow
@@ -77,6 +82,9 @@ struct CameraScreen: View {
         .task(id: hasStarted) {
             guard hasStarted else { return }
             await camera.start()
+            #if DEBUG
+            if let zoom = DebugLaunch.zoom { await camera.setZoom(zoom) }
+            #endif
         }
         .onDisappear { Task { await camera.stop() } }
         .sensoryFeedback(.impact(weight: .heavy), trigger: shutterCount)
@@ -107,13 +115,23 @@ struct CameraScreen: View {
                 cameraUnavailable
             case .idle, .running:
                 FilmPreviewView(frames: camera.frames, preset: preset)
+                    .onTapGesture(coordinateSpace: .local) { focus(at: $0) }
             }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: {
+            viewfinderSize = $0
+            #if DEBUG
+            if DebugLaunch.showsFocus {
+                focusMark = CGPoint(x: $0.width / 2, y: $0.height / 2)
+            }
+            #endif
         }
         // 빛샘은 컨트롤 아래에 깔아야 지나가는 동안에도 컨트롤 글자 대비가 남는다.
         .overlay {
             ShutterLeak(trigger: shutterCount, glow: glow, reducesMotion: reducesMotion)
         }
-        .overlay(alignment: .bottom) { coachOverlay }
+        .overlay { focusOverlay }
+        .overlay(alignment: .bottom) { bottomOverlay }
         .clipShape(.rect(cornerRadius: Radius.card))
         // 그림자를 프리뷰(MTKView)에 직접 걸면 매 프레임 오프스크린 렌더링이 생겨 정적 판에 건다.
         .background {
@@ -156,8 +174,9 @@ struct CameraScreen: View {
         }
     }
 
-    /// 뷰파인더 안 아래쪽. 꼬리 끝이 뷰파인더 아래 가장자리에서 `Spacing.m` 위에 온다.
-    private var coachOverlay: some View {
+    /// 뷰파인더 안 아래쪽. 말풍선과 줌 캡슐이 같은 자리를 번갈아 쓴다.
+    /// 말풍선 꼬리 끝이 뷰파인더 아래 가장자리에서 `Spacing.m` 위에 온다.
+    private var bottomOverlay: some View {
         ZStack {
             if let message = coachMessage {
                 CoachBubble(text: message) { advanceCoach() }
@@ -166,9 +185,56 @@ struct CameraScreen: View {
                     .id(coachStep)
                     .transition(reducesMotion
                         ? .opacity : .opacity.combined(with: .offset(y: Constants.coachRise)))
+            } else if camera.status == .running && camera.zoomLevels.count > 1 {
+                zoomCapsule
+                    .padding(.bottom, Spacing.m)
+                    .transition(.opacity)
             }
         }
         .animation(reducesMotion ? Motion.reduced : .snappy, value: coachMessage)
+    }
+
+    private var zoomCapsule: some View {
+        GlassSegmentedPicker(
+            options: camera.zoomLevels,
+            selection: Binding(
+                get: { camera.zoom },
+                set: { level in Task { await camera.setZoom(level) } }
+            ),
+            title: \.label,
+            accessibilityTitle: \.accessibilityLabel
+        )
+        .fixedSize()
+    }
+
+    // MARK: - Focus
+
+    private var focusOverlay: some View {
+        ZStack {
+            if let focusMark {
+                FocusSquare(reducesMotion: reducesMotion)
+                    .id(focusTaps)
+                    .position(focusMark)
+                    .transition(.opacity)
+            }
+        }
+        .task(id: focusTaps) {
+            #if DEBUG
+            if DebugLaunch.showsFocus { return }
+            #endif
+            guard focusMark != nil else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { focusMark = nil }
+        }
+    }
+
+    private func focus(at point: CGPoint) {
+        guard camera.status == .running else { return }
+        focusMark = point
+        focusTaps += 1
+        let size = viewfinderSize
+        Task { await camera.focus(at: point, in: size) }
     }
 
     // MARK: - Capture row

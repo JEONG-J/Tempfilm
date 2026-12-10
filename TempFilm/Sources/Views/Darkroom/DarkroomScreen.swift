@@ -21,6 +21,7 @@ struct DarkroomScreen: View {
     @AppStorage(StorageKey.frame) private var frame = FrameStyle.polaroid
     @AppStorage(StorageKey.ratio) private var ratio = AspectRatio.threeFour
     @AppStorage(StorageKey.moodTag) private var moodTag = MoodTag.sunny
+    @AppStorage(StorageKey.stampsNeighborhood) private var stampsNeighborhood = true
 
     @Query(sort: \Shot.createdAt, order: .reverse) private var shots: [Shot]
 
@@ -179,12 +180,13 @@ struct DarkroomScreen: View {
     }
 
     private func cutLink(_ shot: Shot) -> some View {
-        NavigationLink(value: shot) {
-            CutView(fileURL: shot.fileURL, info: shot.info, maxPixel: 600)
+        let info = shot.info.showingNeighborhood(stampsNeighborhood)
+        return NavigationLink(value: shot) {
+            CutView(fileURL: shot.fileURL, info: info, maxPixel: 600)
                 .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(shot.preset.name) 컷, \(shot.info.stampLine)")
+        .accessibilityLabel("\(shot.preset.name) 컷, \(info.stampLine)")
     }
 
     // MARK: - Function
@@ -192,6 +194,7 @@ struct DarkroomScreen: View {
     /// "12월 7일 · 창천동". 동네는 그 롤에 처음 남은 동네.
     private func rollTitle(_ day: Date, _ shots: [Shot]) -> String {
         let title = CutInfo.dayTitle(day)
+        guard stampsNeighborhood else { return title }
         return shots.compactMap(\.neighborhood).last.map { "\(title) · \($0)" } ?? title
     }
 

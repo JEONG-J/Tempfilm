@@ -16,6 +16,7 @@ struct CutDetailScreen: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(StorageKey.stampsNeighborhood) private var stampsNeighborhood = true
     @State private var isDeleteConfirming = false
     @State private var isSaving = false
     @State private var alertMessage: (title: String, message: String)?
@@ -23,15 +24,18 @@ struct CutDetailScreen: View {
 
     private var title: String {
         let day = CutInfo.dayTitle(shot.createdAt)
+        guard stampsNeighborhood else { return day }
         return shot.neighborhood.map { "\(day) · \($0)" } ?? day
     }
+
+    private var info: CutInfo { shot.info.showingNeighborhood(stampsNeighborhood) }
 
     // MARK: - Body
 
     var body: some View {
         ScrollView {
             VStack(spacing: Spacing.l) {
-                CutView(fileURL: shot.fileURL, info: shot.info, maxPixel: 1000)
+                CutView(fileURL: shot.fileURL, info: info, maxPixel: 1000)
                     .frame(maxWidth: 272)
                     .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
                     .rotationEffect(.degrees(-1.5))
@@ -138,7 +142,7 @@ struct CutDetailScreen: View {
         _ title: String, symbol: String, layout: FilmRenderer.ExportLayout
     ) -> some View {
         ShareLink(
-            item: ExportedCut(fileURL: shot.fileURL, info: shot.info, layout: layout),
+            item: ExportedCut(fileURL: shot.fileURL, info: info, layout: layout),
             preview: SharePreview(title)
         ) {
             Label(title, systemImage: symbol)
@@ -155,7 +159,7 @@ struct CutDetailScreen: View {
         defer { isSaving = false }
         do {
             let data = try await FilmRenderer.export(
-                fileURL: shot.fileURL, info: shot.info, layout: .original
+                fileURL: shot.fileURL, info: info, layout: .original
             )
             try await PhotoLibrary.save(data)
             alertMessage = ("사진 앱에 저장했어요", "\(shot.frame.label) 프레임으로 저장했어요.")

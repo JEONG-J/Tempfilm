@@ -14,6 +14,7 @@ enum StorageKey {
     static let ratio = "ratio"
     static let moodTag = "moodTag"
     static let autoSave = "autoSave"
+    static let stampsNeighborhood = "stampsNeighborhood"
     static let hasStarted = "hasStarted"
     static let coachStep = "coachStep"
 }

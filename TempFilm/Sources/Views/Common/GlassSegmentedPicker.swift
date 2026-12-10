@@ -14,6 +14,8 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
     let title: (Value) -> String
+    /// VoiceOver 가 읽을 이름. 없으면 `title` 을 읽는다.
+    var accessibilityTitle: ((Value) -> String)?
     var height: CGFloat = 36
     /// 밝은 메시 위에서는 `glassTintInk` 로 바꿔 비선택 라벨 대비를 지킨다.
     var trackFill = Color.glassFill
@@ -57,6 +59,7 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
                 .glassEffectID(isSelected ? "thumb" : String(describing: option), in: namespace)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityTitle?(option) ?? title(option))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

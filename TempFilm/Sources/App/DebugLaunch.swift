@@ -13,7 +13,7 @@ import SwiftData
 /// 디버그 실행 인자. 시뮬레이터 캡처용.
 /// `-tab camera|darkroom|lab` `-seedSampleShots` `-denyWeather` `-showResult` `-showDetail`
 /// `-showSwapSheet` `-showSettings` `-scrollToBottom`
-/// `-weatherMood clear|rain|cloudy|snow|night`
+/// `-weatherMood clear|rain|cloudy|snow|night` `-zoom 2` `-showFocus`
 enum DebugLaunch {
     struct Result {
         var tab: AppTab?
@@ -27,6 +27,15 @@ enum DebugLaunch {
 
     static var deniesWeather: Bool { arguments.contains("-denyWeather") }
     static var seedsSampleShots: Bool { arguments.contains("-seedSampleShots") }
+
+    static var showsFocus: Bool { arguments.contains("-showFocus") }
+
+    /// `-zoom` 값(1 또는 2). 없거나 모르는 값이면 nil.
+    static var zoom: ZoomLevel? {
+        guard let index = arguments.firstIndex(of: "-zoom"), index + 1 < arguments.count
+        else { return nil }
+        return Double(arguments[index + 1]).flatMap { ZoomLevel(rawValue: CGFloat($0)) }
+    }
 
     /// `-weatherMood` 값. 없거나 모르는 값이면 clear.
     static var weatherMood: WeatherMood {

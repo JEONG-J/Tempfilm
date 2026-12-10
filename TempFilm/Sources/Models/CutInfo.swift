@@ -47,6 +47,14 @@ struct CutInfo: Equatable, Sendable {
 
     // MARK: - Function
 
+    /// 설정에서 동네 각인을 끈 경우 동네를 지운 사본. 저장된 값은 건드리지 않는다.
+    func showingNeighborhood(_ isShown: Bool) -> CutInfo {
+        guard !isShown else { return self }
+        var info = self
+        info.neighborhood = nil
+        return info
+    }
+
     /// 앱 문구가 한국어뿐이라 날짜·시각도 기기 지역과 관계없이 한국어로 쓴다.
     static let korean = Locale(identifier: "ko_KR")
 

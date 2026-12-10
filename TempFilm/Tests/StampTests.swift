@@ -27,6 +27,45 @@ struct StampTests {
         #expect(info.stampLine == "12°C · 창천동 · 맑음 · 2026.12.07")
     }
 
+    @Test("동네 끄기: 날씨가 있으면 동네만 빠지고 두 줄은 그대로", arguments: [true, false])
+    func neighborhoodToggleWithWeather(isShown: Bool) {
+        let info = CutInfo(
+            createdAt: date, preset: .warmDaylight, frame: .polaroid,
+            neighborhood: "창천동", temperatureC: 11.6, condition: .clear
+        ).showingNeighborhood(isShown)
+
+        #expect(info.stampHero == "12°C")
+        if isShown {
+            #expect(info.stampDetailLines == ["창천동", "맑음 · 2026.12.07"])
+            #expect(info.stampLine == "12°C · 창천동 · 맑음 · 2026.12.07")
+        } else {
+            #expect(info.stampDetailLines == ["맑음", "2026.12.07"])
+            #expect(info.stampLine == "12°C · 맑음 · 2026.12.07")
+        }
+    }
+
+    @Test("동네 끄기: 날씨가 없으면 토글과 상관없이 같다", arguments: [true, false])
+    func neighborhoodToggleWithoutWeather(isShown: Bool) {
+        let info = CutInfo(
+            createdAt: date, preset: .warmDaylight, frame: .polaroid, moodTag: .sunset
+        ).showingNeighborhood(isShown)
+
+        #expect(info.stampHero == MoodTag.sunset.label)
+        #expect(info.stampDetailLines == ["2026.12.07"])
+    }
+
+    @Test("동네 켜기는 값을 바꾸지 않고, 끄기는 원본의 동네를 지우지 않는다")
+    func neighborhoodToggleKeepsOriginal() {
+        let info = CutInfo(
+            createdAt: date, preset: .warmDaylight, frame: .polaroid,
+            neighborhood: "창천동", temperatureC: 11.6, condition: .clear
+        )
+
+        #expect(info.showingNeighborhood(true) == info)
+        _ = info.showingNeighborhood(false)
+        #expect(info.neighborhood == "창천동")
+    }
+
     @Test("위치를 못 쓰면 무드 태그가 크게, 세부는 날짜 한 줄")
     func fallbackStamp() {
         let info = CutInfo(

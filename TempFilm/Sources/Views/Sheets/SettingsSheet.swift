@@ -15,7 +15,8 @@ struct SettingsSheet: View {
     @Environment(LocationWeatherService.self) private var weather
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @AppStorage(StorageKey.autoSave) private var autoSave = false
+    @AppStorage(StorageKey.autoSave) private var autoSave = true
+    @AppStorage(StorageKey.stampsNeighborhood) private var stampsNeighborhood = true
     @AppStorage(StorageKey.coachStep) private var coachStep = CoachStep.stamp
     @State private var attribution: (mark: URL?, legal: URL)?
     @State private var isRefreshing = false
@@ -62,6 +63,16 @@ struct SettingsSheet: View {
                         .disabled(isRefreshing)
                     }
 
+                    Section {
+                        Toggle(isOn: $stampsNeighborhood) {
+                            infoLabel("동네 이름 각인", symbol: "mappin.and.ellipse")
+                        }
+                    } header: {
+                        Text("각인")
+                    } footer: {
+                        Text("끄면 기온·날씨·날짜만 새겨요. 이미 찍은 컷에도 바로 적용되고, 다시 켜면 동네가 돌아와요. 사진 앱에 이미 저장했거나 공유한 사진은 바뀌지 않아요.")
+                    }
+
                     Section("권한") {
                         permissionRow("카메라", symbol: "camera", status: cameraPermission)
                         permissionRow("위치", symbol: "location", status: locationPermission)
@@ -79,7 +90,7 @@ struct SettingsSheet: View {
                     } header: {
                         Text("저장")
                     } footer: {
-                        Text("현상이 끝나면 사진 앱에 바로 저장해요.")
+                        Text(autoSaveFooter)
                     }
 
                     Section {
@@ -155,6 +166,14 @@ struct SettingsSheet: View {
     }
 
     // MARK: - Function
+
+    private var autoSaveFooter: String {
+        if !autoSave { return "끄면 결과 화면에서 직접 저장할 때만 사진 앱에 넣어요." }
+        if PhotoLibrary.isDenied {
+            return "사진 추가 권한이 꺼져 있어 자동 저장이 되지 않고 있어요. 위의 \"설정 앱에서 권한 열기\"로 허용해 주세요."
+        }
+        return "찍은 컷을 현상이 끝나는 대로 사진 앱에 저장해요. 처음 저장할 때 사진 추가 권한을 물어봐요."
+    }
 
     private var locationText: String {
         switch weather.state {

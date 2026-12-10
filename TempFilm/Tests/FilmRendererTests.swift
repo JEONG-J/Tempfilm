@@ -73,6 +73,19 @@ struct FilmRendererTests {
         #expect(Self.pixelSize(none) == CGSize(width: 600, height: 800))
     }
 
+    @Test("동네를 끄고 켜도 폴라로이드 크기가 같다")
+    func neighborhoodToggleKeepsFrameSize() throws {
+        let photo = Self.greyPhoto(width: 600, height: 800)
+        let info = Self.info(.polaroid)
+
+        let shown = FilmRenderer.framed(photo, info: info, style: .polaroid)
+        let hidden = FilmRenderer.framed(
+            photo, info: info.showingNeighborhood(false), style: .polaroid
+        )
+
+        #expect(shown.width == hidden.width && shown.height == hidden.height)
+    }
+
     @Test("Mono Tri-X 는 어두운 회색을 검정으로 뭉개지 않는다")
     func monoKeepsShadowDetail() async throws {
         let grey = CIImage(color: CIColor(red: 0.25, green: 0.25, blue: 0.25))

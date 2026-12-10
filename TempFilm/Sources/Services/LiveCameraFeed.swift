@@ -22,6 +22,9 @@ final class LiveCameraFeed: NSObject, CameraFeed, @unchecked Sendable {
     private let pendingPhoto = Mutex<CheckedContinuation<CIImage, any Error>?>(nil)
     /// `sessionQueue` 에서만 읽고 쓴다.
     private var isConfigured = false
+    /// `sessionQueue` 에서만 읽고 쓴다.
+    private var device: AVCaptureDevice?
+    private var subjectAreaObserver: (any NSObjectProtocol)?
 
     // MARK: - Function
 
@@ -65,6 +68,67 @@ final class LiveCameraFeed: NSObject, CameraFeed, @unchecked Sendable {
         }
     }
 
+    func maxZoomFactor() async -> CGFloat {
+        await onSessionQueue { self.device?.maxAvailableVideoZoomFactor ?? 1 }
+    }
+
+    func setZoom(_ factor: CGFloat) async -> CGFloat {
+        await onSessionQueue {
+            guard let device = self.device else { return 1 }
+            guard (try? device.lockForConfiguration()) != nil else {
+                return device.videoZoomFactor
+            }
+            defer { device.unlockForConfiguration() }
+            device.videoZoomFactor = min(
+                max(factor, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor
+            )
+            return device.videoZoomFactor
+        }
+    }
+
+    func focus(at devicePoint: CGPoint) async {
+        await onSessionQueue {
+            guard let device = self.device, (try? device.lockForConfiguration()) != nil else {
+                return
+            }
+            defer { device.unlockForConfiguration() }
+            if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.autoFocus) {
+                device.focusPointOfInterest = devicePoint
+                device.focusMode = .autoFocus
+            }
+            if device.isExposurePointOfInterestSupported,
+               device.isExposureModeSupported(.autoExpose) {
+                device.exposurePointOfInterest = devicePoint
+                device.exposureMode = .autoExpose
+            }
+            device.isSubjectAreaChangeMonitoringEnabled = true
+        }
+    }
+
+    private func onSessionQueue<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            sessionQueue.async { continuation.resume(returning: work()) }
+        }
+    }
+
+    /// 장면이 크게 바뀌면 가운데 연속 초점·노출로 돌아간다. `sessionQueue` 에서 부른다.
+    private func resetFocus() {
+        guard let device, (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        let center = CGPoint(x: 0.5, y: 0.5)
+        if device.isFocusPointOfInterestSupported,
+           device.isFocusModeSupported(.continuousAutoFocus) {
+            device.focusPointOfInterest = center
+            device.focusMode = .continuousAutoFocus
+        }
+        if device.isExposurePointOfInterestSupported,
+           device.isExposureModeSupported(.continuousAutoExposure) {
+            device.exposurePointOfInterest = center
+            device.exposureMode = .continuousAutoExposure
+        }
+        device.isSubjectAreaChangeMonitoringEnabled = false
+    }
+
     private func configure() -> Bool {
         session.beginConfiguration()
         defer { session.commitConfiguration() }
@@ -88,6 +152,14 @@ final class LiveCameraFeed: NSObject, CameraFeed, @unchecked Sendable {
         videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
         // 세로 고정 앱이라 프리뷰 프레임을 세로로 돌려 받는다.
         videoOutput.connection(with: .video)?.videoRotationAngle = 90
+        self.device = device
+        // 이 feed 는 앱이 켜져 있는 동안 살아 있어 옵저버를 해제하지 않는다.
+        subjectAreaObserver = NotificationCenter.default.addObserver(
+            forName: AVCaptureDevice.subjectAreaDidChangeNotification, object: device, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            sessionQueue.async { self.resetFocus() }
+        }
         return true
     }
 }

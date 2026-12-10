@@ -22,6 +22,14 @@ enum PhotoLibrary {
         }
     }
 
+    /// 사용자가 추가 권한을 거부했거나 제한된 상태. 이때는 다시 묻지 않는다.
+    static var isDenied: Bool {
+        switch PHPhotoLibrary.authorizationStatus(for: .addOnly) {
+        case .denied, .restricted: true
+        default: false
+        }
+    }
+
     static func save(_ jpeg: Data) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { throw SaveError.denied }

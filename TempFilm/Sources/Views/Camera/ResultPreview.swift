@@ -17,7 +17,8 @@ struct ResultPreview: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ReducedMotion private var reducesMotion
-    @AppStorage(StorageKey.autoSave) private var autoSave = false
+    @AppStorage(StorageKey.autoSave) private var autoSave = true
+    @AppStorage(StorageKey.stampsNeighborhood) private var stampsNeighborhood = true
     @State private var hasAppeared = false
     @State private var revealCount = 0
     @State private var isDeveloped = false
@@ -27,6 +28,7 @@ struct ResultPreview: View {
     @State private var saveError: String?
 
     private var glow: Color { .thermal(shot.info.temperatureC) }
+    private var info: CutInfo { shot.info.showingNeighborhood(stampsNeighborhood) }
 
     // MARK: - Body
 
@@ -39,7 +41,7 @@ struct ResultPreview: View {
             VStack(spacing: Spacing.l) {
                 header
                 KeyframeAnimator(initialValue: DevelopState.developed, trigger: revealCount) {
-                    CutView(fileURL: shot.fileURL, info: shot.info, maxPixel: 1000, develop: $0)
+                    CutView(fileURL: shot.fileURL, info: info, maxPixel: 1000, develop: $0)
                 } keyframes: { _ in
                     revealKeyframes
                 }
@@ -67,7 +69,7 @@ struct ResultPreview: View {
             revealCount += 1
         }
         .task {
-            if autoSave { await save() }
+            if autoSave { await save(isAutomatic: true) }
         }
         .task {
             let reveal = reducesMotion ? 0.3 : Motion.develop
@@ -176,7 +178,7 @@ struct ResultPreview: View {
     private var buttons: some View {
         VStack(spacing: Spacing.m) {
             ShareLink(
-                item: ExportedCut(fileURL: shot.fileURL, info: shot.info, layout: .story),
+                item: ExportedCut(fileURL: shot.fileURL, info: info, layout: .story),
                 preview: SharePreview("온도필름 컷")
             ) {
                 Label("스토리용 9:16으로 공유", systemImage: "square.and.arrow.up")
@@ -202,7 +204,7 @@ struct ResultPreview: View {
 
                     ShareLink(
                         item: ExportedCut(
-                            fileURL: shot.fileURL, info: shot.info, layout: .original
+                            fileURL: shot.fileURL, info: info, layout: .original
                         ),
                         preview: SharePreview("온도필름 컷")
                     ) {
@@ -247,16 +249,18 @@ struct ResultPreview: View {
 
     // MARK: - Function
 
-    private func save() async {
+    private func save(isAutomatic: Bool = false) async {
         isSaving = true
         defer { isSaving = false }
         do {
             let data = try await FilmRenderer.export(
-                fileURL: shot.fileURL, info: shot.info, layout: .original
+                fileURL: shot.fileURL, info: info, layout: .original
             )
             try await PhotoLibrary.save(data)
             isSaved = true
         } catch PhotoLibrary.SaveError.denied {
+            // 자동 저장은 컷마다 돌므로 거부 알림을 반복하지 않는다. 설정 footer 가 알려 준다.
+            guard !isAutomatic else { return }
             saveError = "설정 앱에서 사진 추가를 허용해 주세요. 컷은 현상소에 남아 있어요."
         } catch {
             saveError = "잠시 뒤 다시 시도해 주세요. 컷은 현상소에 남아 있어요."
