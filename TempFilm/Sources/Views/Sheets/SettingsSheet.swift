@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-/// 설정: 위치·날씨 → 권한 → 저장 → 날씨 데이터 출처 → 버전
+/// 설정: 위치·날씨 → 권한 → 저장 → 날씨 데이터 출처 → 개인정보 처리방침 → 버전
 struct SettingsSheet: View {
     // MARK: - Property
 
@@ -114,6 +114,14 @@ struct SettingsSheet: View {
                         Text("날씨 데이터 출처")
                     } footer: {
                         Text("WeatherKit을 쓸 수 없을 때 Open-Meteo로 대신해요.")
+                    }
+
+                    Section {
+                        Link(destination: URL(string: "https://uttermost-gasoline-ce6.notion.site/"
+                             + "432874e7a8dd80cab09cc244423efe2b")!) {
+                            Label("개인정보 처리방침", systemImage: "hand.raised")
+                                .foregroundStyle(Color.amber)
+                        }
                     }
 
                     Section {
